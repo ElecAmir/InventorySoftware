@@ -1,0 +1,20 @@
+# Local machine state / secrets — never upload
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+app/inventory.db
+app/inventory.db-*
+*.db
+*.db-shm
+*.db-wal
+app/port.txt
+port.txt
+_updates/
+_update_backups/
+logs/
+*.log
+.env
+*.token
+.DS_Store
+Thumbs.db
