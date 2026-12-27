@@ -22,6 +22,12 @@ def client():
         yield c
 
 
+def _basic(creds):
+    import base64
+    token = base64.b64encode(f"{creds[0]}:{creds[1]}".encode()).decode()
+    return {"Authorization": f"Basic {token}"}
+
+
 def _session(c, creds):
     # Only this fixture user's sessions are cleared; other users stay signed in.
     with main.SessionLocal() as db:
@@ -30,7 +36,29 @@ def _session(c, creds):
         db.commit()
     r = c.post("/api/login", auth=creds)
     assert r.status_code == 200, r.text
-    return {"X-Session-Id": r.json()["session_id"]}
+    # v89: lock calls use headers only, so Basic auth must ride along.
+    return {**_basic(creds), "X-Session-Id": r.json()["session_id"]}
+
+
+def _edit_headers(c, headers):
+    """Headers carrying the caller's own edit lock (v89: request actions
+    need the lock)."""
+    r = c.post("/api/lock/edit", headers=headers)
+    assert r.status_code == 200, r.text
+    return {**headers, "X-Edit-Token": r.json()["token"]}
+
+
+@pytest.fixture(autouse=True)
+def _clear_locks(client):
+    # v89: no lock may leak between tests — another user holding the lock
+    # would make the next test's acquire fail with 409.
+    with main.SessionLocal() as db:
+        db.query(main.Lock).delete(synchronize_session=False)
+        db.commit()
+    yield
+    with main.SessionLocal() as db:
+        db.query(main.Lock).delete(synchronize_session=False)
+        db.commit()
 
 
 def _seed_part_and_project():
@@ -79,7 +107,9 @@ def test_request_flow_preview_files_admin_fulfills(client):
     assert row["stockQty"] == 10 and row["availableQty"] == 10
 
     # admin approves: stock is deducted, version advances, both actors recorded
-    ok = client.post(f"/api/stock-requests/{req['id']}/fulfill", auth=ADMIN, headers=admin_h)
+    # (v89: the approver must hold the edit lock)
+    admin_lock = _edit_headers(client, admin_h)
+    ok = client.post(f"/api/stock-requests/{req['id']}/fulfill", auth=ADMIN, headers=admin_lock)
     assert ok.status_code == 200, ok.text
     body = ok.json()
     assert body["part"]["qty"] == 7
@@ -90,9 +120,10 @@ def test_request_flow_preview_files_admin_fulfills(client):
         data = json.loads(state.data)
         part = next(p for p in data["parts"] if p["id"] == "part-req-1")
         assert part["qty"] == 7
-        logs = [l for l in data["logs"] if l.get("partId") == "part-req-1"
+        logs = [l for l in main._warehouse_log_payloads(db)
+                if l.get("partId") == "part-req-1"
                 and "درخواست کسر" in str(l.get("details", ""))]
-        assert logs, data["logs"]
+        assert logs
         text = logs[-1]["details"]
         assert VIEWER[0] in text and ADMIN[0] in text
         assert "درخواست داد" in text and "تأیید کرد" in text
@@ -103,13 +134,14 @@ def test_request_flow_preview_files_admin_fulfills(client):
     req_logs = client.get("/api/logs", params={"kind": "part_request"},
                           auth=ADMIN, headers=admin_h)
     assert req_logs.status_code == 200, req_logs.text
-    assert req_logs.json()["total"] == 1
+    # v3.8.14: creation and fulfilment are both recorded.
+    assert req_logs.json()["total"] == 2
     parts_logs = client.get("/api/logs", params={"kind": "parts"},
                             auth=ADMIN, headers=admin_h)
     assert parts_logs.status_code == 200
     assert any(row.get("partId") == "part-req-1" for row in parts_logs.json()["rows"])
 
-    dup = client.post(f"/api/stock-requests/{req['id']}/fulfill", auth=ADMIN, headers=admin_h)
+    dup = client.post(f"/api/stock-requests/{req['id']}/fulfill", auth=ADMIN, headers=admin_lock)
     assert dup.status_code == 409
     # approved requests leave the review desk for good
     after = client.get("/api/stock-requests", auth=ADMIN, headers=admin_h)
@@ -121,25 +153,26 @@ def test_request_validation(client):
     admin_h = _session(client, ADMIN)
     user = "viewer_bad"
     r = client.post("/api/users", auth=ADMIN, headers=admin_h,
-                    json={"username": user, "password": "pass123", "can_edit": False})
+                    json={"username": user, "password": "pass1234", "can_edit": False})
     assert r.status_code == 200, r.text
-    h = _session(client, (user, "pass123"))
+    h = _session(client, (user, "pass1234"))
 
-    assert client.post("/api/stock-requests", auth=(user, "pass123"), headers=h,
+    assert client.post("/api/stock-requests", auth=(user, "pass1234"), headers=h,
                        json={"partId": "part-req-1", "qty": 0, "projectId": "prj-req-1"}).status_code == 400
-    no_project = client.post("/api/stock-requests", auth=(user, "pass123"), headers=h,
+    no_project = client.post("/api/stock-requests", auth=(user, "pass1234"), headers=h,
                              json={"partId": "part-req-1", "qty": 1, "projectId": ""})
     assert no_project.status_code == 200, no_project.text
     assert no_project.json()["row"]["projectName"] == "بدون پروژه هدف"
-    assert client.post("/api/stock-requests", auth=(user, "pass123"), headers=h,
+    assert client.post("/api/stock-requests", auth=(user, "pass1234"), headers=h,
                        json={"partId": "nope", "qty": 1, "projectId": "prj-req-1"}).status_code == 404
-    assert client.post("/api/stock-requests", auth=(user, "pass123"), headers=h,
+    assert client.post("/api/stock-requests", auth=(user, "pass1234"), headers=h,
                        json={"partId": "part-req-1", "qty": 1, "projectId": "no-project"}).status_code == 404
 
     # more than the available stock is refused at approval time
-    req = client.post("/api/stock-requests", auth=(user, "pass123"), headers=h,
+    req = client.post("/api/stock-requests", auth=(user, "pass1234"), headers=h,
                       json={"partId": "part-req-1", "qty": 99, "projectId": "prj-req-1"}).json()["row"]
-    too_many = client.post(f"/api/stock-requests/{req['id']}/fulfill", auth=ADMIN, headers=admin_h)
+    too_many = client.post(f"/api/stock-requests/{req['id']}/fulfill", auth=ADMIN,
+                               headers=_edit_headers(client, admin_h))
     assert too_many.status_code == 409
 
 
