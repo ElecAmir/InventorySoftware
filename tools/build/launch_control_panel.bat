@@ -1,7 +1,7 @@
 @echo off
 REM ==========================================================================
 REM Inventory Project -- Control Panel launcher
-REM Installed by InventoryProject-Setup-3.8.30.exe to
+REM Installed by InventoryProject-Setup-3.8.31.exe to
 REM   %LOCALAPPDATA%\InventoryProject\tools\build\launch_control_panel.bat
 REM
 REM Python lookup order (first match wins):
