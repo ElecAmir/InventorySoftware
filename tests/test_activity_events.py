@@ -86,7 +86,7 @@ def test_admin_user_management_events_are_recorded():
     with TestClient(main.app) as client:
         admin = login(client)
 
-        assert client.post("/api/users", json={"username": name, "password": "pw1234"},
+        assert client.post("/api/users", json={"username": name, "password": "pw123456"},
                            headers=admin).status_code == 200
         assert newest("user_create", "admin")[2] == (
             f"حساب «{name}» ساخته شد — اجازهٔ ویرایش: ندارد")
@@ -99,7 +99,7 @@ def test_admin_user_management_events_are_recorded():
                             headers=admin).status_code == 200
         assert newest("user_permission", "admin")[2] == f"اجازهٔ ویرایش برای «{name}» گرفته شد"
 
-        assert client.patch(f"/api/users/{name}", json={"password": "newpw12"},
+        assert client.patch(f"/api/users/{name}", json={"password": "newpw123"},
                             headers=admin).status_code == 200
         assert newest("user_password", "admin")[2] == f"رمز عبور «{name}» توسط ادمین تغییر کرد"
 
@@ -147,21 +147,21 @@ def test_backup_download_and_restore_are_recorded():
         admin = login(client)
         payload = {"action": "download", "counts": {"parts": 12, "pallets": 3}}
         assert client.post("/api/audit/backup", json=payload, headers=admin).status_code == 200
-        assert newest("backup_download", "admin")[2] == "فایل پشتیبان دانلود شد — ۱۲ قطعه، ۳ پالت"
+        assert newest("backup_download", "admin")[2] == "فایل پشتیبان دانلود شد — 12 قطعه، 3 پالت"
 
         payload = {"action": "restore", "counts": {"parts": 5}}
         assert client.post("/api/audit/backup", json=payload, headers=admin).status_code == 200
-        assert newest("backup_restore", "admin")[2] == "پشتیبان بازیابی شد — ۵ قطعه"
+        assert newest("backup_restore", "admin")[2] == "پشتیبان بازیابی شد — 5 قطعه"
 
 
 def test_backup_restore_is_admin_only_and_unknown_action_is_rejected():
     name = "u_" + uuid.uuid4().hex[:8]
     with TestClient(main.app) as client:
         admin = login(client)
-        assert client.post("/api/users", json={"username": name, "password": "pw1234",
+        assert client.post("/api/users", json={"username": name, "password": "pw123456",
                                                "can_edit": True}, headers=admin).status_code == 200
         try:
-            plain = login(client, name, "pw1234")
+            plain = login(client, name, "pw123456")
             response = client.post("/api/audit/backup", json={"action": "restore"}, headers=plain)
             assert response.status_code == 403
             assert newest("backup_restore", name) is None
@@ -266,8 +266,8 @@ def test_server_event_tool_writes_persian_row(tmp_path, monkeypatch):
         "SELECT user, action_type, details FROM history ORDER BY id").fetchall()
     assert [r[1] for r in rows] == ["server_port", "server_stop"]
     assert all(r[0] == "server" for r in rows)
-    assert rows[0][2] == "پورت سرور از ۸۰۰۰ به ۸۰۰۱ تغییر کرد"
-    assert rows[1][2] == "سرور خاموش شد — پورت ۸۰۰۱"
+    assert rows[0][2] == "پورت سرور از 8000 به 8001 تغییر کرد"
+    assert rows[1][2] == "سرور خاموش شد — پورت 8001"
     # A missing database or an unknown verb must stay silent, not crash the menu.
     monkeypatch.setattr(module, "DB_PATH", str(tmp_path / "missing.db"))
     assert module.main(["log_event.py", "stop", "8001"]) == 0
