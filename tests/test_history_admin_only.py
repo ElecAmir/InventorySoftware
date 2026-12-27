@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import main
 
 VIEWER = "tmpviewer_hist"
-VIEWER_PASS = "x1y2z3"
+VIEWER_PASS = "x1y2z3a4"
 
 
 def auth(username="admin", password="admin123"):
