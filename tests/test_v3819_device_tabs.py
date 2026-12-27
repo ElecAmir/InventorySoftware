@@ -79,4 +79,4 @@ def test_frontend_device_tab_routing_and_short_version():
     assert "event.ctrlKey||event.metaKey" in INDEX
     assert "data-route=\"pur\"" in INDEX
     assert "routeHash(tab)" in INDEX
-    assert '<span class="app-ver">3.8.28</span>' in INDEX
+    assert '<span class="app-ver">3.8.29</span>' in INDEX
