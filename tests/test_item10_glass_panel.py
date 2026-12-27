@@ -43,8 +43,8 @@ def test_pin_button_icon_only_with_tooltip():
 
 def test_one_glass_definition_no_pinned_background_override():
     html = _html()
-    assert "--glass-bg:rgba(237,241,247,.92)" in html  # light: page bg at glass alpha (v3.8.28, no blur)
-    assert "--glass-bg:rgba(13,16,23,.92)" in html      # dark: page bg at glass alpha (v3.8.28, no blur)
+    assert "--glass-bg:rgba(237,241,247,1)" in html  # light: opaque page bg (v3.8.29, no blur, no ghost text)
+    assert "--glass-bg:rgba(13,16,23,1)" in html      # dark: opaque page bg (v3.8.29, no blur, no ghost text)
     assert "background:var(--glass-bg)" in html
     assert "backdrop-filter:blur(20px)" not in html  # v3.8.28: blur repaint jank removed
     # pinning must never repaint the card
