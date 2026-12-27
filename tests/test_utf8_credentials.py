@@ -54,27 +54,27 @@ def test_persian_user_full_lifecycle(client):
     ah = {"X-Session-Id": admin_sid}
     try:
         r = client.post("/api/users", auth=("admin", "admin123"), headers=ah,
-                        json={"username": "علی", "password": "رمز۱۲۳", "can_edit": True})
+                        json={"username": "علی", "password": "رمز۱۲۳۴۵", "can_edit": True})
         assert r.status_code == 200, r.text
         # httpx encodes Basic auth as UTF-8, exactly like the fixed frontend.
-        r = _login(client, "علی", "رمز۱۲۳")
+        r = _login(client, "علی", "رمز۱۲۳۴۵")
         assert r.status_code == 200, r.text
         sid = r.json()["session_id"]
         assert r.json()["can_edit"] is True
-        r = client.get("/api/state", auth=("علی", "رمز۱۲۳"),
+        r = client.get("/api/state", auth=("علی", "رمز۱۲۳۴۵"),
                        headers={"X-Session-Id": sid})
         assert r.status_code == 200
-        r = client.put("/api/password", auth=("علی", "رمز۱۲۳"),
+        r = client.put("/api/password", auth=("علی", "رمز۱۲۳۴۵"),
                        headers={"X-Session-Id": sid},
-                       json={"old_password": "رمز۱۲۳", "new_password": "تازه۴۵۶"})
+                       json={"old_password": "رمز۱۲۳۴۵", "new_password": "تازه۴۵۶۷"})
         assert r.status_code == 200, r.text
         # The password changed, so logout must use the NEW password; the old
         # one is already invalid (that 401 is asserted below).
-        _logout(client, "علی", "تازه۴۵۶", sid)
-        assert _login(client, "علی", "رمز۱۲۳").status_code == 401
-        r = _login(client, "علی", "تازه۴۵۶")
+        _logout(client, "علی", "تازه۴۵۶۷", sid)
+        assert _login(client, "علی", "رمز۱۲۳۴۵").status_code == 401
+        r = _login(client, "علی", "تازه۴۵۶۷")
         assert r.status_code == 200, r.text
-        _logout(client, "علی", "تازه۴۵۶", r.json()["session_id"])
+        _logout(client, "علی", "تازه۴۵۶۷", r.json()["session_id"])
         r = client.delete("/api/users/علی", auth=("admin", "admin123"), headers=ah)
         assert r.status_code == 200, r.text
     finally:
@@ -104,11 +104,11 @@ def test_username_charset_guard(client):
     try:
         for bad_name in ("a:b", "x\ny", "bad\x7fname"):
             r = client.post("/api/users", auth=("admin", "admin123"), headers=ah,
-                            json={"username": bad_name, "password": "pass123"})
+                            json={"username": bad_name, "password": "pass1234"})
             assert r.status_code == 400, (bad_name, r.text)
         # Persian letters and apostrophes are allowed (handlers escape them)
         r = client.post("/api/users", auth=("admin", "admin123"), headers=ah,
-                        json={"username": "o'connor", "password": "pass123"})
+                        json={"username": "o'connor", "password": "pass1234"})
         assert r.status_code == 200, r.text
         r = client.delete("/api/users/o'connor", auth=("admin", "admin123"), headers=ah)
         assert r.status_code == 200, r.text
