@@ -1,5 +1,6 @@
 # Local machine state / secrets — never upload
 venv/
+.venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -16,5 +17,20 @@ logs/
 *.log
 .env
 *.token
+# Vendor secrets / customer data (3.5.3): never commit or zip these.
+tools/licensing/issued_licenses.json
+*.pem
+*.key
+# Compiled installer output (50 MB): a release artifact, not source.
+tools/build/output/
 .DS_Store
 Thumbs.db
+
+# Runtime user data (3.7.0): part images + yearly archives
+media/
+archives/
+
+# Restore staging / upload spool (v3.8.15)
+app/.tmp/
+app/.inventory-restore-*
+app/.inventory-backup-*
