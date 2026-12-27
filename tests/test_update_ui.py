@@ -87,3 +87,28 @@ def test_window_status_rows_are_patched_without_touching_the_inputs():
         assert "set('%s'" % row in patch, row
         assert 'id="%s"' % row in window, row
     assert "updUrl" not in patch and "updMins" not in patch
+
+
+def test_v3830_notes_large_and_markdown_safe():
+    text = html()
+    assert "max-height:min(46vh,420px)" in text
+    assert "max-height:150px" not in text
+    md = function("updMd")
+    assert "esc(t)" in md  # escape before any markup
+    assert "https:\\/\\/" in md or "https://" in md
+
+
+def test_v3830_one_click_download_prepares_and_fetches_bat():
+    prep = function("updPrepare")
+    assert "/api/update/prepare" in prep
+    assert "updDownloadScript()" in prep  # .bat downloads itself, no 2nd click
+    assert "تلاش دوباره" in prep
+    lic = function("licUpdPrepare")
+    assert "updDownloadScript()" in lic
+
+
+def test_v3830_auto_toggle_and_interval_side_by_side():
+    window = function("updOpen")
+    row = window[window.index("upd-auto-row"):]
+    assert row.index("updEnabled") < row.index("updMins") < row.index("updSaveBtn")
+    assert "upd-hero" in window and "upd-vers" in window and "upd-notes" in window
