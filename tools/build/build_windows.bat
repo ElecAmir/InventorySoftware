@@ -1,6 +1,6 @@
 @echo off
 REM ==========================================================================
-REM Inventory Project 3.8.28 -- build the Windows installer (setup.exe)
+REM Inventory Project 3.8.29 -- build the Windows installer (setup.exe)
 REM Run this file on the WINDOWS machine, from the project root checkout.
 REM It does NOT build anything on Linux: ISCC.exe is Windows-only.
 REM
