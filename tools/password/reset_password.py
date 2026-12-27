@@ -16,6 +16,25 @@ import bcrypt
 DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "app", "inventory.db"))
 
 
+def _read_password(prompt):
+    """getpass() when a console is attached, stdin when input is piped.
+
+    3.5.3: getpass on Windows reads the console directly, so the Control
+    Panel's subprocess (which pipes the new password on stdin) hung forever.
+    Piped input is honoured first; a real console still gets no-echo input.
+    """
+    try:
+        interactive = sys.stdin is not None and sys.stdin.isatty()
+    except Exception:
+        interactive = False
+    if not interactive:
+        line = sys.stdin.readline() if sys.stdin is not None else ""
+        if line:
+            print(prompt + "(from stdin)")
+            return line.rstrip("\r\n")
+    return getpass(prompt)
+
+
 def _log_password_change(con):
     """Leave a row in the user-activity trail: this menu has no login."""
     try:
@@ -39,12 +58,12 @@ def main():
     print("Resetting admin password...")
     print("=" * 50)
 
-    new_pass = getpass("Enter new password: ")
+    new_pass = _read_password("Enter new password: ")
     if not new_pass:
         print("Password cannot be empty.")
         sys.exit(1)
 
-    confirm_pass = getpass("Confirm new password: ")
+    confirm_pass = _read_password("Confirm new password: ")
     if new_pass != confirm_pass:
         print("Passwords do not match.")
         sys.exit(1)
@@ -61,6 +80,14 @@ def main():
         "UPDATE users SET hashed_password = ? WHERE username = ?",
         (hashed.decode("utf-8"), "admin"),
     )
+    # v88 (D-minor-5): the old code printed success even when no admin
+    # row existed -- an UPDATE affecting 0 rows still "succeeded".
+    if cur.rowcount != 1:
+        con.rollback()
+        con.close()
+        print("Error: admin user not found in the database; "
+              "password was NOT reset.")
+        sys.exit(1)
     _log_password_change(con)
     con.commit()
     con.close()
