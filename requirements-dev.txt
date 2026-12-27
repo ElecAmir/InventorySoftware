@@ -1,0 +1,5 @@
+# Development / test-only tools.
+# NOT installed on customer machines and NOT in wheels/ (that folder only
+# carries the runtime pins). Install with:  python -m pip install -r requirements-dev.txt
+pytest>=8,<10
+httpx>=0.27,<1
