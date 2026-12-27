@@ -52,11 +52,11 @@ def test_edit_details_cover_inventory_fields_and_attrs():
     assert "تعداد: 5 ← 8" in details
     assert "قیمت: 100 ← 120" in details
     assert "تاریخ خرید: 1404/05/12 ← 1404/05/13" in details
-    assert "حد هشدار: — ← 2" in details
+    assert "حد هشدار: 2" in details
     # Ids are resolved to names so the audit line is readable on its own.
     assert "پالت: پالت A-01 ← پالت A-02" in details
     assert "ویژگی پکیج: 1206 ← 0805" in details
-    assert "ویژگی تلرانس: — ← 1%" in details
+    assert "ویژگی تلرانس: 1%" in details
 
 
 def test_move_category_reports_parent_name():
@@ -67,7 +67,7 @@ def test_move_category_reports_parent_name():
 
     details = event_map(main._inventory_audit_diff(old, new))["category_edit"]
 
-    assert "والد: — ← مقاومت" in details
+    assert "والد: مقاومت" in details
 
 
 def test_delete_and_add_are_reported():
@@ -106,7 +106,7 @@ def test_batch_snapshot_is_not_dumped_into_details():
 
     assert "partsSnapshot" not in details
     assert "partId" not in details
-    assert "وضعیت: — ← در انتظار" in details
+    assert "وضعیت: در انتظار" in details
 
 
 def test_audit_disp_never_returns_a_python_repr():
@@ -128,4 +128,4 @@ def test_empty_old_and_new_values_are_not_reported():
 
     assert "— ← —" not in details
     assert "مشتری" not in details
-    assert "کد: — ← B-1" in details
+    assert "کد: B-1" in details
