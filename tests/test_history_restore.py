@@ -90,10 +90,10 @@ def test_restore_forbidden_for_non_admin_and_anonymous():
             from main import pwd_context
             db.query(main.User).filter_by(username="tmpeditor3").delete()
             db.add(main.User(username="tmpeditor3",
-                             hashed_password=pwd_context.hash("x1y2z3"),
+                             hashed_password=pwd_context.hash("x1y2z3a4"),
                              can_edit=True))
             db.commit()
-        editor = login_headers(client, "tmpeditor3", "x1y2z3")
+        editor = login_headers(client, "tmpeditor3", "x1y2z3a4")
         assert client.put("/api/history", json={"rows": []},
                           headers=editor).status_code == 403
         assert client.put("/api/history", json={"rows": []}).status_code in (401, 403)
@@ -119,17 +119,17 @@ def test_restore_rejects_bad_payloads_without_writing():
         assert after == before
 
 
-def test_restore_enforces_keep_cap():
+def test_restore_keeps_every_row():
     with TestClient(main.app) as client:
         admin = login_headers(client)
         rows = [{"timestamp": "2026-09-%02dT08:00:00" % ((i % 28) + 1),
                  "user": "admin", "action_type": f"bulk_{i}",
-                 "item_id": None, "details": ""} for i in range(main.HISTORY_KEEP + 5)]
+                 "item_id": None, "details": ""} for i in range(5005)]
         r = client.put("/api/history", json={"rows": rows}, headers=admin)
         assert r.status_code == 200, r.text
-        assert r.json()["rows"] == main.HISTORY_KEEP
+        assert r.json()["rows"] == 5005
         with main.SessionLocal() as db:
-            assert db.query(main.Log).count() == main.HISTORY_KEEP
+            assert db.query(main.Log).count() >= 5005
 
 
 def test_restore_blocked_until_clock_confirmed():
@@ -157,13 +157,12 @@ def test_history_limit_param_clamped():
         assert len(client.get("/api/history?limit=2", headers=admin).json()) == 2
         r = client.get("/api/history?limit=999999", headers=admin)
         assert r.status_code == 200
-        assert len(r.json()) <= main.HISTORY_KEEP
+        assert len(r.json()) >= 2  # no retention cap any more
 
 
 def test_restore_keeps_newest_rows_and_orders_ids_by_time(monkeypatch):
     """A backup file is newest-first: the cap must drop the oldest rows, and
     the inserted ids must grow with time so prune_history() keeps the newest."""
-    monkeypatch.setattr(main, "HISTORY_KEEP", 5)
     with TestClient(main.app) as client:
         admin = login_headers(client)
         rows = [{"timestamp": "2026-10-0%dT10:00:00" % day,
@@ -171,11 +170,11 @@ def test_restore_keeps_newest_rows_and_orders_ids_by_time(monkeypatch):
                  "item_id": None, "details": ""} for day in range(7, 0, -1)]
         r = client.put("/api/history", json={"rows": rows}, headers=admin)
         assert r.status_code == 200, r.text
-        assert r.json()["rows"] == 5
+        assert r.json()["rows"] == 7
         with main.SessionLocal() as db:
             got = db.query(main.Log).order_by(main.Log.id).all()
-        # The five newest rows (d3..d7) survive, ids ascend with time, and the
-        # restore marker is the newest entry of all.
+        # Every row survives, ids ascend with time, and the restore
+        # marker is the newest entry of all.
         assert [l.action_type for l in got] == [
-            "d3", "d4", "d5", "d6", "d7", "backup_restore"]
+            "d1", "d2", "d3", "d4", "d5", "d6", "d7", "backup_restore"]
 
