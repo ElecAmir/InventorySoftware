@@ -35,7 +35,7 @@ $rootPattern = [regex]::Escape($Root.TrimEnd('\'))
 $processes = Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" |
     Where-Object {
         $_.CommandLine -and
-        $_.CommandLine -match '(?i)uvicorn\s+main:app' -and
+        $_.CommandLine -match '(?i)(uvicorn\s+main:app|run_server\.py)' -and
         $_.CommandLine -match '(?i)' + $rootPattern
     }
 foreach ($item in $processes) {
