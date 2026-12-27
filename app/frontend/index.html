@@ -66,7 +66,7 @@
   --green:#34d399; --red:#f87171; --amber:#fbbf24; --violet:#a78bfa;
   --radius:12px;
   --row-hover:color-mix(in srgb,var(--panel) 93%,var(--text));
-  --glass-bg:rgba(13,16,23,.92); --glass-border:rgba(255,255,255,.14);
+  --glass-bg:rgba(13,16,23,1); --glass-border:rgba(255,255,255,.14);
   --glass-shadow:0 24px 60px rgba(0,0,0,.50),inset 0 1px 0 rgba(255,255,255,.08);
   --glass-hover:rgba(255,255,255,.08);
 }
@@ -223,7 +223,7 @@ body.light{color-scheme:light;
 /* رنگ ردیفِ زیر موس باید همین‌جا هم تعریف شود: مقدار :root با رنگ‌های تم تاریک
    حل می‌شود و تم روشن آن را به ارث می‌برد. */
 --row-hover:color-mix(in srgb,var(--panel) 93%,var(--text));
---glass-bg:rgba(237,241,247,.92);--glass-border:rgba(255,255,255,.85);
+--glass-bg:rgba(237,241,247,1);--glass-border:rgba(255,255,255,.85);
 --glass-shadow:0 24px 60px rgba(18,38,84,.28),inset 0 1px 0 rgba(255,255,255,.75);
 --glass-hover:rgba(255,255,255,.68);}
 body.light ::-webkit-scrollbar-thumb{background:#c2cad8;border:2px solid var(--bg);}
@@ -272,11 +272,15 @@ body.light button.green-solid:hover{background:var(--green);border-color:var(--g
    a detached glass card. ONE glass definition (--glass-*) serves hover-open
    and pinned alike: there is deliberately no .pinned background override,
    pinning changes behaviour only, never the glass.
-   v3.8.18: --glass-bg is the page background colour (--bg) at glass alpha
-   in both themes, and backdrop-filter is blur-only (saturate recoloured
-   the backdrop), so the pinned panel composites to exactly the page
-   background around it instead of reading darker (dark theme) or lighter
-   (light theme) than the rest of the page. */
+   v3.8.18: --glass-bg is the page background colour (--bg) in both
+   themes, so the pinned panel matches the page background around it
+   instead of reading darker (dark theme) or lighter (light theme).
+   v3.8.28 removed the backdrop blur (repaint jank/shake) and raised the
+   alpha to .92, but 8% show-through without blur left the table text
+   behind the panel sharp and readable through it, colliding with the
+   panel's own categories. v3.8.29: fully opaque (alpha 1) — no blur,
+   no ghost text, pinned still exactly --bg; the glass identity is the
+   border, radius and shadow. The rail handle shares --glass-bg. */
 .sidebar{width:0;flex:0 0 0;padding:0;position:relative;z-index:35;}
 /* v3.8.24 — handle narrowed 25px -> 16px (hover 31px -> 22px, chevron
    18px -> 13px): at 25px it covered list content at the right edge.
@@ -2278,7 +2282,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.28</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.29</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
