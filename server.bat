@@ -9,9 +9,13 @@ set "PORT_MIN=8000"
 set "PORT_MAX=8009"
 call :LOAD_PORT
 
-REM One menu for all server control. Old files
-REM (start/status/install/uninstall/setup-*) are kept for now
-REM and can be deleted once you confirm this works.
+REM ---- Version: app\version.json is the single source of truth ----
+REM Same read as tools\build\build_windows.bat. The menu header shows
+REM this value, so a version bump only edits app\version.json.
+set "APP_VERSION=unknown"
+for /f "usebackq delims=" %%V in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "(Get-Content -LiteralPath 'app\version.json' -Raw | ConvertFrom-Json).version" 2^>nul`) do set "APP_VERSION=%%V"
+echo %APP_VERSION%| findstr /r "^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$" >nul
+if errorlevel 1 set "APP_VERSION=unknown"
 
 net session >nul 2>&1
 if errorlevel 1 (set ISADMIN=Normal) else (set ISADMIN=Admin)
@@ -20,7 +24,7 @@ if errorlevel 1 (set ISADMIN=Normal) else (set ISADMIN=Admin)
 call :LOAD_PORT
 cls
 echo ============================================================
-echo  Inventory Server - Control Menu    [Running as: %ISADMIN%]
+echo  Inventory Server v%APP_VERSION% - Control Menu    [Running as: %ISADMIN%]
 echo ============================================================
 echo.
 echo  [1] Install auto-start (starts with Windows)
@@ -67,6 +71,12 @@ if not exist "venv\Scripts\uvicorn.exe" (
     pause
     goto MENU
 )
+if not exist "%~dp0app\main.py" (
+    echo ERROR: app\main.py not found. server.bat must stay with the whole
+    echo ERROR: project folder; copying server.bat alone is not enough.
+    pause
+    goto MENU
+)
 echo.
 echo Checking port %APP_PORT% ...
 call :RESOLVE_PORT Start 0
@@ -76,14 +86,17 @@ if not "%R_RESULT%"=="FREE" goto START_UNEXPECTED
 if "%R_PORT%"=="%APP_PORT%" goto START_LAUNCH
 echo [Inventory] Port %APP_PORT% is in use by another program.
 echo [Inventory] Using free port %R_PORT% instead (range %PORT_MIN%-%PORT_MAX%).
-(echo %R_PORT%)>"%~dp0app\port.txt"
+echo [Inventory] *** This fallback port is for THIS SESSION ONLY: port.txt still says %APP_PORT%. ***
+echo [Inventory] To make the new port permanent, use option [9] to change the port.
+set "OLD_PORT=%APP_PORT%"
 set "APP_PORT=%R_PORT%"
 call :RESOLVE_PORT EnsureFirewall %R_PORT%
 if "%R_FW%"=="OK" echo [Inventory] Firewall rule updated for the new port.
 if "%R_FW%"=="NOADMIN" echo [Inventory] WARNING: firewall could not be updated (not Administrator). LAN clients may be blocked.
 if "%R_FW%"=="FAIL" echo [Inventory] WARNING: firewall update failed. LAN clients may be blocked.
-echo [Inventory] Tell clients the new address. The auto-start task still uses the old port;
-echo [Inventory] run option [1] as Administrator to sync it.
+echo [Inventory] Tell clients the new address: http://inventory.local:%APP_PORT%
+echo [Inventory] The auto-start task still uses port %OLD_PORT%;
+echo [Inventory] run option [9] to change the port permanently.
 goto START_LAUNCH
 :START_ALREADY
 echo [Inventory] The warehouse server is already running on port %R_PORT% (PID %R_PID%).
@@ -109,7 +122,7 @@ echo  (or this PC's IP on port %APP_PORT%)
 echo  Use option [2] to stop it.
 echo ============================================================
 echo.
-start "Inventory Server" /D "%~dp0app" %PYTHON% -m uvicorn main:app --host 0.0.0.0 --port %APP_PORT%
+start "Inventory Server" /D "%~dp0app" %PYTHON% "%~dp0tools\server\run_server.py" --console --port %APP_PORT%
 pause
 goto MENU
 
@@ -118,7 +131,12 @@ echo Stopping Inventory server processes...
 call :RESOLVE_PORT Status 0
 set "STOP_WAS_RUNNING="
 if "%R_RESULT%"=="OWN" set "STOP_WAS_RUNNING=1"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$Root = '%~dp0'.TrimEnd('\'); $pat = [regex]::Escape($Root); try { foreach ($n in @('InventoryServer','InventoryDemoServer')) { $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue; if ($t) { Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue; Write-Host '[Inventory] Automatic task instance stopped (task itself kept).' } } } catch { Write-Host '[Inventory] Could not stop the automatic task (access denied). Right-click server.bat and Run as administrator.' }; $procs = Get-CimInstance Win32_Process -Filter \"Name = 'python.exe' OR Name = 'pythonw.exe'\" | Where-Object { $_.CommandLine -and ($_.CommandLine -match '(?i)uvicorn\s+main:app') -and ($_.CommandLine -match $pat) }; if (-not $procs) { Write-Host '[Inventory] No running server process found.' } else { foreach ($i in $procs) { try { $p = Get-Process -Id ([int]$i.ProcessId) -ErrorAction SilentlyContinue; if ($p) { $p.Kill(); Write-Host ('[Inventory] Stopped PID ' + $i.ProcessId) } } catch { Write-Host ('[Inventory] Could not stop PID ' + $i.ProcessId) } } }; Start-Sleep -Seconds 1; $l = Get-NetTCPConnection -LocalPort %APP_PORT% -State Listen -ErrorAction SilentlyContinue; if ($l) { Write-Host '[Inventory] WARNING: port %APP_PORT% is still in use.' } else { Write-Host '[Inventory] Port %APP_PORT% is free. Server stopped.' }"
+REM v88 (D-minor-4): the install path goes into a single-quoted PowerShell
+REM string below, so an apostrophe in it (C:\Users\O'Brien\...) would end
+REM the string and break :STOP. Double every apostrophe first.
+set "ROOTQ=%~dp0"
+set "ROOTQ=%ROOTQ:'=''%"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$Root = '%ROOTQ%'.TrimEnd('\'); $pat = [regex]::Escape($Root); try { foreach ($n in @('InventoryServer','InventoryDemoServer')) { $t = Get-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue; if ($t) { Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue; Write-Host '[Inventory] Automatic task instance stopped (task itself kept).' } } } catch { Write-Host '[Inventory] Could not stop the automatic task (access denied). Right-click server.bat and Run as administrator.' }; $procs = Get-CimInstance Win32_Process -Filter \"Name = 'python.exe' OR Name = 'pythonw.exe'\" | Where-Object { $_.CommandLine -and ($_.CommandLine -match '(?i)(uvicorn\s+main:app|run_server\.py)') -and ($_.CommandLine -match $pat) }; if (-not $procs) { Write-Host '[Inventory] No running server process found.' } else { foreach ($i in $procs) { try { $p = Get-Process -Id ([int]$i.ProcessId) -ErrorAction SilentlyContinue; if ($p) { $p.Kill(); Write-Host ('[Inventory] Stopped PID ' + $i.ProcessId) } } catch { Write-Host ('[Inventory] Could not stop PID ' + $i.ProcessId) } } }; Start-Sleep -Seconds 1; $l = Get-NetTCPConnection -LocalPort %APP_PORT% -State Listen -ErrorAction SilentlyContinue; if ($l) { Write-Host '[Inventory] WARNING: port %APP_PORT% is still in use.' } else { Write-Host '[Inventory] Port %APP_PORT% is free. Server stopped.' }"
 REM Audit trail: a forced kill cannot write its own shutdown row.
 if "%STOP_WAS_RUNNING%"=="1" "%~dp0venv\Scripts\python.exe" "%~dp0tools\server_events\log_event.py" stop %R_PORT% >nul 2>&1
 echo.
@@ -143,12 +161,32 @@ goto MENU
 :INSTALL
 echo Installing auto-start (requires Administrator - approval window will pop up)...
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"%~dp0tools\auto-server\install-auto-server.ps1\"' -Verb RunAs -Wait"
+schtasks /Query /TN InventoryServer >nul 2>&1
+if errorlevel 1 (
+    echo [Inventory] WARNING: could not confirm the auto-start task is installed.
+    echo [Inventory] It may have failed, the approval may have been declined,
+    echo [Inventory] or this window is not Administrator. Check with option [3] as Administrator.
+) else (
+    echo [Inventory] Auto-start task installed successfully.
+)
 pause
 goto MENU
 
 :UNINSTALL
 echo Removing auto-start (requires Administrator - approval window will pop up)...
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Process powershell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"%~dp0tools\auto-server\uninstall-auto-server.ps1\"' -Verb RunAs -Wait"
+set "UNINSTALL_LEFT="
+schtasks /Query /TN InventoryServer >nul 2>&1
+if not errorlevel 1 set "UNINSTALL_LEFT=1"
+schtasks /Query /TN InventoryDemoServer >nul 2>&1
+if not errorlevel 1 set "UNINSTALL_LEFT=1"
+if defined UNINSTALL_LEFT (
+    echo [Inventory] WARNING: an auto-start task is still registered.
+    echo [Inventory] The approval may have been declined, or this window is not Administrator.
+    echo [Inventory] Run option [5] again as Administrator.
+) else (
+    echo [Inventory] Auto-start task removed successfully.
+)
 pause
 goto MENU
 
@@ -171,23 +209,88 @@ echo [Inventory] WARNING: no free port in range %PORT_MIN%-%PORT_MAX%. Setup con
 :SETUP_PORT_OK
 echo [Inventory] Port: %APP_PORT%
 set "SETUP_PY=%~dp0venv\Scripts\python.exe"
-if not exist "%SETUP_PY%" (
-    echo Creating virtual environment...
-    python -m venv "%~dp0venv"
-    if errorlevel 1 (
-        echo ERROR: Could not create the virtual environment.
-        pause
-        goto MENU
+if exist "%SETUP_PY%" goto SETUP_HAVE_VENV
+REM No venv yet: find a Python to create it with. `python` first; the
+REM `py` launcher second -- it ships with every standard CPython install
+REM on Windows and is on PATH even when `python` itself is not (the
+REM usual reason for "Python is not installed or not on PATH" on a
+REM machine that does have Python). A variable set inside a
+REM parenthesised block cannot be read back in the same block, so this
+REM uses goto labels instead of an if-block.
+set "SETUP_CMD=python"
+python --version >nul 2>&1
+if not errorlevel 1 goto SETUP_CHECK_VER
+py -3 --version >nul 2>&1
+if not errorlevel 1 (
+    set "SETUP_CMD=py -3"
+    goto SETUP_CHECK_VER
+)
+REM v80: neither `python` nor the `py` launcher is on PATH. Search the
+REM standard install folders directly (per-user and all-users
+REM python.org installs). Each candidate is run through the version
+REM gate; the first one that passes wins. %ProgramFiles(x86)% is not
+REM searched: its value contains parentheses, which would break the
+REM for-list parsing.
+for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python*" "%ProgramFiles%\Python*") do (
+    if exist "%%D\python.exe" (
+        "%%D\python.exe" "%~dp0tools\check_python.py" >nul 2>&1
+        if not errorlevel 1 (
+            set "SETUP_CMD="%%D\python.exe""
+            goto SETUP_CHECK_VER
+        )
     )
 )
+echo ERROR: Python is not installed or not on PATH.
+echo ERROR: (Neither `python` nor the `py` launcher was found, and the
+echo ERROR:  usual install folders contain no Python 3.10 or newer.)
+echo ERROR: Install Python from python.org and tick "Add python.exe to PATH"
+echo ERROR: during setup, then run option [6] again.
+pause
+goto MENU
+:SETUP_CHECK_VER
+REM v77: the version check lives in tools\check_python.py on purpose:
+REM a findstr pattern would hard-code an upper bound (it could only
+REM list the versions known today) while the script accepts every
+REM future release >= 3.10.
+%SETUP_CMD% "%~dp0tools\check_python.py" >nul 2>&1
+if errorlevel 1 (
+    echo ERROR: This version needs Python 3.10 or newer, but the Python on PATH is older.
+    echo ERROR: Install Python 3.10 or newer from python.org and run option [6] again.
+    pause
+    goto MENU
+)
+echo Creating virtual environment...
+%SETUP_CMD% -m venv "%~dp0venv"
+if errorlevel 1 (
+    echo ERROR: Could not create the virtual environment.
+    pause
+    goto MENU
+)
+:SETUP_HAVE_VENV
+REM v77: the version check lives in tools\check_python.py (see above);
+REM %PYVER% is only kept for the error message.
+for /f "delims=" %%V in ('"%SETUP_PY%" --version 2^>^&1') do set "PYVER=%%V"
+"%SETUP_PY%" "%~dp0tools\check_python.py" >nul 2>&1
+if errorlevel 1 (
+    echo ERROR: The virtual environment uses %PYVER%, but this version needs Python 3.10 or newer.
+    echo ERROR: Delete the venv folder and run option [6] again with Python 3.10 or newer on PATH.
+    pause
+    goto MENU
+)
 echo Installing server dependencies...
+if exist "%~dp0wheels\*.whl" (
+  "%~dp0venv\Scripts\python.exe" -m pip install --no-index --find-links "%~dp0wheels" -r "%~dp0app\requirements.txt"
+  if not errorlevel 1 goto SETUP_DEPS_DONE
+  echo WARNING: offline install failed; retrying once ONLINE from PyPI...
+)
 "%~dp0venv\Scripts\python.exe" -m pip install -r "%~dp0app\requirements.txt"
 if errorlevel 1 (
     echo ERROR: Dependency installation failed.
     pause
     goto MENU
 )
-echo Setup complete. Use [1] for manual start or [4] for auto-start.
+:SETUP_DEPS_DONE
+echo Setup complete. Use [4] for manual start or [1] for auto-start.
 pause
 goto MENU
 
@@ -318,7 +421,8 @@ goto MENU
 
 :LOAD_PORT
 set "APP_PORT=8000"
-if exist "%~dp0app\port.txt" set /p APP_PORT=<"%~dp0app\port.txt"
+REM for /f (not set /p): set /p keeps a trailing CR from the CRLF file.
+if exist "%~dp0app\port.txt" for /f "usebackq delims=" %%P in ("%~dp0app\port.txt") do set "APP_PORT=%%P"
 set "APP_PORT=%APP_PORT: =%"
 echo %APP_PORT%| findstr /r "^[0-9][0-9]*$" >nul
 if errorlevel 1 goto LOAD_PORT_DEFAULT
