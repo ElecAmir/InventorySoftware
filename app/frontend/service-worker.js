@@ -1,16 +1,21 @@
-const CACHE_NAME = 'inventory-shell-v64';
-const APP_SHELL = ['/', '/index.html', '/xlsx.full.min.js', '/manifest.webmanifest'];
+const CACHE_NAME = 'inventory-shell-v108';
+const APP_SHELL = ['/', '/index.html', '/xlsx.full.min.js', '/html2canvas.min.js', '/manifest.webmanifest', '/icons/icon-192-v3.png', '/icons/icon-512-v3.png', '/fonts/Vazirmatn-Thin.woff2', '/fonts/Vazirmatn-ExtraLight.woff2', '/fonts/Vazirmatn-Light.woff2', '/fonts/Vazirmatn-Regular.woff2', '/fonts/Vazirmatn-Medium.woff2', '/fonts/Vazirmatn-SemiBold.woff2', '/fonts/Vazirmatn-Bold.woff2', '/fonts/Vazirmatn-ExtraBold.woff2', '/fonts/Vazirmatn-Black.woff2'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     // "reload" bypasses the HTTP cache: a newly installed worker must never
     // seed itself with an old index.html from the browser cache.
-    await Promise.allSettled(APP_SHELL.map(async url => {
+    const results = await Promise.allSettled(APP_SHELL.map(async url => {
       const response = await fetch(new Request(url, {cache: 'reload'}));
-      if (response && response.ok) await cache.put(url, response);
+      if (response && response.ok) { await cache.put(url, response); return url; }
+      return null;
     }));
-    await self.skipWaiting();
+    const cached = new Set(results.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value));
+    // Take over only when the two entries the offline page needs ('/' and
+    // '/index.html') actually cached; otherwise the old worker keeps serving
+    // instead of a half-seeded shell.
+    if (cached.has('/') && cached.has('/index.html')) await self.skipWaiting();
   })());
 });
 
