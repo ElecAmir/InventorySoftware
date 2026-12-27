@@ -11,7 +11,7 @@ if not exist "%PYTHON%" (
     )
 )
 echo Installing discovery dependency once...
-"%PYTHON%" -m pip install zeroconf
+"%PYTHON%" -m pip install zeroconf==0.151.3
 if errorlevel 1 (
     echo ERROR: Discovery dependency installation failed.
     pause
