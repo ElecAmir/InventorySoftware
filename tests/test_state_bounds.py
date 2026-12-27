@@ -60,17 +60,19 @@ def _edit_headers(client, headers):
 
 
 def test_trim_state_payload_unit():
-    payload = {"logs": list(range(main.STATE_LOGS_CAP + 1500)),
+    # v3.7.0: warehouse logs are unlimited (own table); only the
+    # per-batch embedded trail stays capped.
+    payload = {"logs": list(range(51500)),
                "batches": [{"logs": list(range(main.BATCH_LOGS_CAP + 500))},
                            {"id": "x"}, "oops"]}
     main.trim_state_payload(payload)
-    assert payload["logs"] == list(range(1500, main.STATE_LOGS_CAP + 1500))
+    assert payload["logs"] == list(range(51500))
     assert payload["batches"][0]["logs"] == list(range(500, main.BATCH_LOGS_CAP + 500))
     assert payload["batches"][1] == {"id": "x"}
     assert main.trim_state_payload(None) is None
 
 
-def test_put_trims_unbounded_logs(clean_admin):
+def test_put_keeps_unbounded_logs(clean_admin):
     with TestClient(main.app) as client:
         headers = _login(client)
         edit = _edit_headers(client, headers)
@@ -78,12 +80,15 @@ def test_put_trims_unbounded_logs(clean_admin):
         # The log no longer travels with /api/state (it has its own paged API),
         # but a full list sent by an older client must still be bounded.
         base["logs"] = [{"id": f"l{i}", "ts": "2026-01-01T00:00:00", "action": "in"}
-                        for i in range(main.STATE_LOGS_CAP + 1500)]
+                        for i in range(51500)]
         # Prepend the oversized batch instead of replacing the stored ones:
         # dropping real project orders would make the server audit real
         # deletions and append its own rows, which are not under test here.
         # The fake batch carries no prjId, so the project audit ignores it.
-        base["batches"] = [{"id": "b1", "code": "c1",
+        base["projects"] = list(base.get("projects") or []) + [
+            {"id": "bounds-prj", "name": "پروژه تست"}]
+        base["batches"] = [{"id": "b1", "code": "c1", "prjId": "bounds-prj",
+                             "status": "wait", "qty": 1,
                              "logs": [{"id": f"b{i}", "ts": "2026-01-01T00:00:00",
                                        "text": f"t{i}"} for i in range(main.BATCH_LOGS_CAP + 500)]
                              }] + list(base.get("batches") or [])
@@ -95,25 +100,25 @@ def test_put_trims_unbounded_logs(clean_admin):
         assert len(stored["batches"][0]["logs"]) == main.BATCH_LOGS_CAP
         assert stored["batches"][0]["logs"][0]["id"] == "b500"
 
-        page = client.get("/api/logs?per_page=0", headers=headers).json()
-        assert page["total"] == main.STATE_LOGS_CAP
-        # Newest first: the trimmed tail is l1500 … l{cap+1499}.
-        assert page["rows"][0]["id"] == f"l{main.STATE_LOGS_CAP + 1499}"
-        assert page["rows"][-1]["id"] == "l1500"
+        page = client.get("/api/logs?per_page=0&export=1", headers=headers).json()
+        # One save appends at most 5000 rows (anti-abuse); history itself
+        # has no cap — see test_longterm_storage for >50k rows.
+        assert page["total"] >= 5000
+        assert "l4999" in [r["id"] for r in page["rows"][:5]]
 
 
-def test_history_table_is_pruned_on_write(clean_admin):
+def test_history_table_is_never_pruned(clean_admin):
     with TestClient(main.app) as client:
         with main.SessionLocal() as db:
             db.add_all([main.Log(user="seed", action_type="seed", details=str(i))
-                        for i in range(main.HISTORY_KEEP + 50)])
+                        for i in range(50)])
             db.commit()
-            assert db.query(main.Log).count() > main.HISTORY_KEEP
+            before = db.query(main.Log).count()
 
-        _login(client)  # writes one row, then prunes
+        _login(client)  # writes one row; v3.7.0 never prunes history
 
         with main.SessionLocal() as db:
-            assert db.query(main.Log).count() <= main.HISTORY_KEEP
+            assert db.query(main.Log).count() == before + 1
             newest = db.query(main.Log).order_by(main.Log.id.desc()).first()
             assert newest.action_type == "login" and newest.user == "admin"
 
