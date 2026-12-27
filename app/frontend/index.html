@@ -202,7 +202,53 @@ body.light mark.hl{background:rgba(245,158,11,.42);}
 .upd-repo{display:inline-block;max-width:min(230px,55vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;direction:ltr;unicode-bidi:plaintext;}
 .upd-ok{color:var(--green);font-weight:800}
 .upd-new{color:#e07b76;font-weight:800}
-.upd-notes{max-height:150px;overflow:auto;white-space:pre-wrap;font-size:12px;line-height:1.8;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.upd-notes{max-height:min(46vh,420px);min-height:120px;overflow:auto;font-size:13.5px;line-height:2.05;background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:16px 20px;scrollbar-gutter:stable}
+.upd-notes h4{font-size:15px;margin:14px 0 6px;color:var(--text)}
+.upd-notes h4:first-child{margin-top:0}
+.upd-notes p{margin:6px 0}
+.upd-notes ul{margin:6px 0;padding-inline-start:22px}
+.upd-notes li{margin:3px 0}
+.upd-notes code{direction:ltr;unicode-bidi:plaintext;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:1px 6px;font-size:12.5px}
+.upd-notes a{color:var(--accent)}
+.upd-hero{display:flex;gap:16px;align-items:center;background:linear-gradient(135deg,var(--accent-soft),transparent);border:1px solid var(--border);border-radius:16px;padding:18px}
+.upd-hero-ico{font-size:34px;width:64px;height:64px;flex:0 0 auto;display:grid;place-items:center;background:var(--panel);border:1px solid var(--border);border-radius:18px}
+.upd-hero-t{font-size:17px;font-weight:900;line-height:1.6}
+.upd-hero-s{font-size:12.5px;color:var(--muted);line-height:1.9}
+.upd-vers{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;margin:14px 0}
+.upd-ver{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:14px;text-align:center}
+.upd-ver.new{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft)}
+.upd-ver .l{font-size:11.5px;color:var(--muted);font-weight:700}
+.upd-ver .v{font-size:24px;font-weight:900;direction:ltr;line-height:1.4}
+.upd-ver .d{font-size:11.5px;color:var(--muted)}
+.upd-arrow{align-self:center;font-size:22px;color:var(--accent);font-weight:900}
+.upd-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.upd-chip{font-size:12px;font-weight:700;border:1px solid var(--border);background:var(--panel2);border-radius:999px;padding:5px 12px}
+.upd-chip b{direction:ltr;unicode-bidi:plaintext}
+.upd-sec-t{font-size:13.5px;font-weight:900;margin:18px 0 8px}
+.upd-settings{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:14px}
+.upd-settings label{font-size:12.5px;font-weight:700}
+.upd-settings input[type=url]{width:100%;margin:6px 0 12px}
+.upd-auto-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.upd-auto-row .upd-interval-row{flex:1;min-width:260px}
+.upd-steps{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}
+.upd-step{flex:1;min-width:150px;display:flex;gap:9px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:12.5px;font-weight:700;color:var(--muted);background:var(--panel2)}
+.upd-step .n{width:26px;height:26px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;border:2px solid var(--border);font-size:12px}
+.upd-step.on{color:var(--text);border-color:var(--accent)}
+.upd-step.on .n{border-color:var(--accent);color:var(--accent)}
+.upd-step.done{color:var(--green)}
+.upd-step.done .n{border-color:var(--green);background:var(--green);color:#fff}
+.upd-flow{border-radius:14px;padding:16px;margin:14px 0;border:1px solid var(--border);background:var(--panel2);font-size:13.5px;line-height:2}
+.upd-flow.err{border-color:var(--red)}
+.upd-flow.ready{border-color:var(--green)}
+.upd-flow .ft{font-size:15px;font-weight:900}
+.upd-bar{height:10px;border-radius:999px;background:var(--panel);border:1px solid var(--border);overflow:hidden;margin:12px 0}
+.upd-bar i{display:block;height:100%;width:38%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--green));animation:updSlide 1.2s ease-in-out infinite alternate}
+@keyframes updSlide{from{transform:translateX(160%)}to{transform:translateX(-60%)}}
+.upd-stage{font-size:12.5px;color:var(--muted)}
+.upd-stage b{color:var(--text)}
+.upd-ready-ol{margin:8px 0;padding-inline-start:22px}
+.upd-ready-ol li{margin:4px 0}
+@media(max-width:640px){.upd-vers{grid-template-columns:1fr}.upd-arrow{transform:rotate(-90deg);justify-self:center}.upd-hero{flex-direction:column;text-align:center}}
 .upd-hist{width:100%;min-width:0}
 .upd-hist th,.upd-hist td{font-size:11.5px;padding:7px 8px;text-align:right}
 
@@ -2282,7 +2328,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.29</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.30</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -3831,7 +3877,8 @@ function licUpdPrepare(){
       return;
     }
     UPD.status=updFetchStatusNow();
-    if(st)st.textContent='فایل آپدیت دانلود و اسکریپت نصب آماده شد — اسکریپت را دانلود کنید، پنجرهٔ سرور را ببندید و اسکریپت را اجرا کنید.';
+    if(st)st.textContent='فایل آپدیت دانلود شد و اسکریپت نصب به‌صورت خودکار دانلود شد — پنجرهٔ سرور را ببندید و اسکریپت را اجرا کنید.';
+    updDownloadScript();
     if(pr)pr.style.display='none';
     if(sc)sc.style.display='';
     toast('فایل آپدیت آماده شد','ok');
@@ -24108,46 +24155,64 @@ function updSave(){
 function updCheck(){
   if(!updAdmin())return;
   var op=++UPD.op;
-  setUpdSaveLoading('show',{title:'در حال بررسی آپدیت…',msgs:['در حال ارتباط با گیتهاب…','در حال خواندن آخرین نسخه…','در حال بررسی فایل آپدیت…']});
+  updSetBusy(true);
+  updSetFlow(updFlowHtml('busy','🔍 در حال بررسی آپدیت…','<span class="upd-stage">در حال ارتباط با گیتهاب و خواندن آخرین نسخهٔ منتشرشده…</span>'));
   setTimeout(function(){
     if(op!==UPD.op||!document.querySelector('#modal-root .modal'))return;
     var cfg=updConfigFromForm(),r;
     if(cfg){
       var sr=apiJSON('PUT','/api/update/config',cfg);
       if(sr.status!==200){
-        var bad='ذخیرهٔ لینک قبل از بررسی ممکن نشد: '+((sr.body&&sr.body.detail)||('خطا '+sr.status));
-        setUpdSaveLoading('result',{title:'بررسی متوقف شد',sub:bad,ok:false});
-        setTimeout(function(){if(op!==UPD.op)return;setUpdSaveLoading('hide');updOpen();renderSettings();toast(bad,'err');},5000);
-        return;
+        var bad='ذخیرهٔ تنظیمات قبل از بررسی ممکن نشد: '+((sr.body&&sr.body.detail)||('خطا '+sr.status));
+        updSetBusy(false);
+        updSetFlow(updFlowHtml('err','⚠️ بررسی متوقف شد',esc(bad)+' <button onclick="updCheck()">↻ تلاش دوباره</button>'));
+        toast(bad,'err');return;
       }
     }
     r=apiJSON('POST','/api/update/check?force=1');
-    var msg,kind,title;
-    if(r.status!==200){msg='بررسی آپدیت ممکن نشد: '+((r.body&&r.body.detail)||('خطا '+r.status));kind='err';title='بررسی ناموفق بود';}
-    else if(r.body.lastStatus==='not_configured'){msg='لینک مخزن ثبت نشده است';kind='err';title='لینک تنظیم نشده';}
-    else if(r.body.lastStatus==='no_releases'){msg='ریلیزی در این مخزن منتشر نشده است';kind='err';title='ریلیزی پیدا نشد';}
-    else if(r.body.lastStatus==='rate_limited'){msg='گیتهاب درخواست‌ها را محدود کرده؛ کمی بعد دوباره تلاش کنید';kind='err';title='محدودیت گیتهاب';}
-    else if(r.body.lastStatus==='offline'){msg='اتصال به گیتهاب ممکن نشد'+(r.body.lastError?' — '+r.body.lastError:'');kind='err';title='عدم اتصال به گیتهاب';}
-    else if(r.body.available){msg='نسخه‌ی جدید پیدا شد: '+r.body.latestVersion;kind='warn';title='آپدیت تازه پیدا شد';}
-    else{msg='هم‌اکنون به‌روز است';kind='ok';title='بررسی تمام شد';}
-    updApplyStatus(r.body);updFetchHistory();renderSettings();updRenderBadge();
-    setUpdSaveLoading('result',{title:title,sub:msg,ok:kind!=='err'});
-    setTimeout(function(){if(op!==UPD.op)return;setUpdSaveLoading('hide');updOpen();renderSettings();toast(msg,kind);},5000);
+    var msg,kind;
+    if(r.status!==200){msg='بررسی آپدیت ممکن نشد: '+((r.body&&r.body.detail)||('خطا '+r.status));kind='err';}
+    else if(r.body.lastStatus==='not_configured'){msg='لینک مخزن ثبت نشده است';kind='err';}
+    else if(r.body.lastStatus==='no_releases'){msg='ریلیزی در این مخزن منتشر نشده است';kind='err';}
+    else if(r.body.lastStatus==='rate_limited'){msg='گیتهاب درخواست‌ها را محدود کرده؛ کمی بعد دوباره تلاش کنید';kind='err';}
+    else if(r.body.lastStatus==='offline'){msg='اتصال به گیتهاب ممکن نشد'+(r.body.lastError?' — '+r.body.lastError:'');kind='err';}
+    else if(r.body.available){msg='نسخه‌ی جدید پیدا شد: '+r.body.latestVersion;kind='warn';}
+    else{msg='هم‌اکنون به‌روز است';kind='ok';}
+    if(r.body)updApplyStatus(r.body);
+    updFetchHistory();renderSettings();updRenderBadge();
+    if(op!==UPD.op)return;
+    updOpen();
+    if(kind==='err')updSetFlow(updFlowHtml('err','⚠️ بررسی ناموفق بود',esc(msg)+' <button onclick="updCheck()">↻ تلاش دوباره</button>'));
+    toast(msg,kind);
   },50);
 }
 function updPrepare(){
   if(!updAdmin())return;
   var op=++UPD.op;
-  setUpdSaveLoading('show',{title:'در حال دانلود و ساختن اسکریپت…',msgs:['در حال بارگذاری فایل آپدیت…','در حال بررسی SHA-256…','در حال ساختن اسکریپت نصب…']});
+  updSetBusy(true);
+  updSetFlow(updFlowHtml('busy','⬇ در حال دانلود آپدیت…',
+    '<div class="upd-stage">مرحلهٔ ۱ از ۳: <b>دانلود فایل آپدیت از گیتهاب</b></div>'
+    +'<div class="upd-stage">مرحلهٔ ۲ از ۳: بررسی امضای SHA-256 فایل</div>'
+    +'<div class="upd-stage">مرحلهٔ ۳ از ۳: ساختن اسکریپت نصب و دانلود خودکار آن</div>'));
   setTimeout(function(){
     if(op!==UPD.op||!document.querySelector('#modal-root .modal'))return;
     var r=apiJSON('POST','/api/update/prepare');
-    var msg,kind,title;
-    if(r.status!==200){msg='آماده‌سازی ممکن نشد: '+((r.body&&r.body.detail)||('خطا '+r.status));kind='err';title='آماده‌سازی ناموفق بود';}
-    else{msg='فایل آپدیت دانلود و اسکریپت نصب آماده شد';kind='ok';title='آماده برای نصب';}
+    if(op!==UPD.op)return;
+    if(r.status!==200){
+      var msg='دانلود و آماده‌سازی ممکن نشد: '+((r.body&&r.body.detail)||('خطا '+r.status));
+      updSetBusy(false);
+      updSetFlow(updFlowHtml('err','⚠️ آماده‌سازی ناموفق بود',esc(msg)+'<br><button class="primary" onclick="updPrepare()">↻ تلاش دوباره</button>'));
+      toast(msg,'err');return;
+    }
     UPD.status=updFetchStatusNow();updFetchHistory();renderSettings();updRenderBadge();
-    setUpdSaveLoading('result',{title:title,sub:msg,ok:kind!=='err'});
-    setTimeout(function(){if(op!==UPD.op)return;setUpdSaveLoading('hide');updOpen();renderSettings();toast(msg,kind);},5000);
+    /* One click does everything: the install .bat downloads itself. */
+    updDownloadScript();
+    updOpen();
+    updSetFlow(updFlowHtml('ready','✅ آپدیت آمادهٔ نصب است',
+      'فایل آپدیت دانلود شد، امضایش بررسی شد و اسکریپت نصب (<b dir="ltr">'+esc((UPD.status&&UPD.status.preparedFile)||'install.bat')+'</b>) به‌صورت خودکار دانلود شد.'
+      +'<ol class="upd-ready-ol"><li>پنجرهٔ سرور را ببندید.</li><li>اسکریپت دانلودشده را اجرا کنید؛ اول از دیتابیس پشتیبان کامل می‌گیرد.</li><li>بعد از پایان نصب، سرور را با server.bat دوباره اجرا کنید.</li></ol>'
+      +'اطلاعات انبار، عکس‌ها و تنظیمات سرور دست‌نخورده می‌مانند. اگر دانلود اسکریپت شروع نشد، از دکمهٔ «دانلود دوبارهٔ اسکریپت» پایین پنجره استفاده کنید.'));
+    toast('آپدیت دانلود و اسکریپت نصب آماده شد','ok');
   },50);
 }
 function updDownloadScript(){
@@ -24195,6 +24260,60 @@ function updateCard(isAdmin){
   h+='<div class="set-actions"><button class="primary grow" onclick="updOpen()">🚀 تنظیم و بررسی آپدیت</button></div></div>';
   return h;
 }
+/* Safe mini-markdown for release notes: escape first, then headings,
+   bold, lists, inline code and https links only. */
+function updMd(text){
+  var lines=String(text||'').replace(/\r/g,'').split('\n'),out='',inList=false;
+  var inline=function(t){
+    t=esc(t);
+    t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+    t=t.replace(/`([^`]+)`/g,'<code>$1</code>');
+    t=t.replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+    return t;
+  };
+  lines.forEach(function(line){
+    var t=line.trim();
+    if(/^[-*•]\s+/.test(t)){
+      if(!inList){out+='<ul>';inList=true;}
+      out+='<li>'+inline(t.replace(/^[-*•]\s+/,''))+'</li>';return;
+    }
+    if(inList){out+='</ul>';inList=false;}
+    if(!t)return;
+    if(/^#{1,4}\s+/.test(t))out+='<h4>'+inline(t.replace(/^#{1,4}\s+/,''))+'</h4>';
+    else out+='<p>'+inline(t)+'</p>';
+  });
+  if(inList)out+='</ul>';
+  return out||'<p>توضیحی برای این نسخه ثبت نشده است.</p>';
+}
+function updSizeText(bytes){
+  var b=Number(bytes)||0;
+  if(b>=1048576)return faNum((b/1048576).toFixed(1))+' مگابایت';
+  if(b>0)return faNum(Math.max(1,Math.round(b/1024)))+' کیلوبایت';
+  return '—';
+}
+function updStepsHtml(stage){
+  var steps=['بررسی آپدیت','دانلود و آماده‌سازی','اجرای اسکریپت نصب'];
+  var h='<div class="upd-steps">';
+  steps.forEach(function(t,i){
+    var cls=i<stage?' done':(i===stage?' on':'');
+    h+='<div class="upd-step'+cls+'"><span class="n">'+(i<stage?'✓':faNum(i+1))+'</span>'+t+'</div>';
+  });
+  return h+'</div>';
+}
+function updFlowHtml(kind,title,body,stage){
+  var h='<div class="upd-flow'+(kind?' '+kind:'')+'" id="updFlow" role="status" aria-live="polite"><div class="ft">'+title+'</div>';
+  if(kind===''||kind==='busy')h+='<div class="upd-bar"><i></i></div>';
+  h+='<div>'+body+'</div></div>';
+  return h;
+}
+function updSetFlow(html){
+  var el=document.getElementById('updFlowWrap');
+  if(el)el.innerHTML=html;
+}
+function updSetBusy(busy){
+  document.querySelectorAll('#modal-root .modal-foot button, #updSaveBtn').forEach(function(b){b.disabled=busy;});
+}
+
 function updOpen(){
   if(!updAdmin())return;
   UPD.op++;
@@ -24208,19 +24327,37 @@ function updOpen(){
     });
     hist+='</tbody></table>';
   }
-  var note=st.latestNotes?('<div class="upd-notes">'+esc(st.latestNotes)+'</div>'):'';
-  var actions='<button onclick="updSave()">✓ ذخیرهٔ لینک</button><button onclick="updCheck()">↻ بررسی آپدیت</button>';
-  if(st.available)actions+='<button class="primary" onclick="updPrepare()">⬇ دانلود و آماده‌سازی</button>';
-  if(st.preparedTag)actions+='<button onclick="updDownloadScript()">📜 دریافت اسکریپت نصب</button>';
+  var stage=st.preparedTag?2:(st.available?1:0);
+  var heroT=st.preparedTag?'✅ آپدیت آمادهٔ نصب است':(st.available?'🚀 نسخهٔ جدید موجود است':'🛰️ آپدیت نرم‌افزار');
+  var heroS=updStatusText(st)+(st.lastCheckAt?' — آخرین بررسی: '+fmtTime(st.lastCheckAt):'');
+  var chips='';
+  if(st.latestPublished)chips+='<span class="upd-chip">📅 انتشار: '+fmtTime(st.latestPublished)+'</span>';
+  if(st.latestSize)chips+='<span class="upd-chip">📦 حجم فایل: '+updSizeText(st.latestSize)+'</span>';
+  if(st.latestAsset)chips+='<span class="upd-chip">🗂️ <b>'+esc(st.latestAsset)+'</b></span>';
+  if(st.available)chips+='<span class="upd-chip">'+(st.checksumVerified?'🔐 امضای SHA-256 معتبر':'⚠️ امضای فایل نامشخص')+'</span>';
+  if(st.repoUrl)chips+='<span class="upd-chip">🐙 مخزن: <b>'+esc(updRepoName(st.repoUrl))+'</b></span>';
+  var notes=st.latestNotes?('<div class="upd-sec-t">📝 توضیحات نسخهٔ '+(st.latestVersion?esc(st.latestVersion):'جدید')+'</div><div class="upd-notes">'+updMd(st.latestNotes)+'</div>'):'';
+  var actions='<button onclick="updCheck()">↻ بررسی آپدیت</button>';
+  if(st.available&&!st.preparedTag)actions+='<button class="primary" onclick="updPrepare()">⬇ دانلود آپدیت</button>';
+  if(st.preparedTag)actions+='<button class="primary" onclick="updDownloadScript()">📜 دانلود دوبارهٔ اسکریپت نصب</button>';
   var updBody=''
-    +'<div class="upd-note">لینک مخزن عمومی گیتهاب را بدهید؛ نرم‌افزار به‌طور خودکار نسخه‌های منتشرشده را بررسی می‌کند و تنها به ادمین اطلاع می‌دهد. دانلود و نصب با یک اسکریپت آماده انجام می‌شود و دیتابیس انبار دستنخورده می‌ماند.</div>'
-    +'<div class="card-meta"><div class="cm-row"><span>نسخه‌ی فعلی</span><b id="updStCurrent">'+esc(st.currentVersion||'—')+'</b></div><div class="cm-row"><span>آخرین نسخه</span><b id="updStLatest" class="'+(st.available?'upd-new':'upd-ok')+'">'+esc(st.latestVersion||'—')+'</b></div><div class="cm-row"><span>وضعیت</span><b id="updStStatus" class="'+(st.available?'upd-new':'upd-ok')+'">'+updStatusText(st)+'</b></div><div class="cm-row"><span>آخرین بررسی</span><b id="updStChecked">'+(st.lastCheckAt?fmtTime(st.lastCheckAt):'—')+'</b></div></div>'
-    +'<div style="display:flex;flex-direction:column;gap:5px;margin:12px 0"><label for="updUrl">لینک مخزن گیتهاب</label><input id="updUrl" type="url" dir="ltr" placeholder="https://github.com/owner/repo" value="'+esc(st.repoUrl||'')+'" style="text-align:left"><div class="upd-interval-row"><label class="upd-auto-toggle" for="updEnabled"><input id="updEnabled" type="checkbox" onchange="updToggleInterval()"'+(st.enabled?' checked':'')+'> بررسی خودکار فعال باشد</label><input id="updMins" type="text" inputmode="numeric" min="60" max="1440" value="'+esc(st.intervalMinutes||60)+'"'+(st.enabled?'':' disabled')+' aria-label="فاصلهٔ بررسی خودکار" title="فاصلهٔ بررسی خودکار"><span class="upd-mins-unit">دقیقه</span></div></div>'
-    +note
-    +(st.latestAsset?'<div class="upd-note">فایل آپدیت: <b dir="ltr">'+esc(st.latestAsset)+'</b> — حجم: '+faNum(Math.round((st.latestSize||0)/1024))+' کیلوبایت</div>':'')
-    +'<div class="card-sec-t">تاریخچهٔ آپدیت</div><div class="rpt-table">'+hist+'</div>'
-    +'<div class="upd-note">پس از آماده‌سازی، اسکریپت نصب را دانلود و اجرا کنید. اسکریپت از شما می‌خواهد پنجرهٔ سرور را ببندید، سپس یک پشتیبان کامل از دیتابیس می‌گیرد و تنها فایل‌های نرم‌افزار را جایگزین می‌کند. اطلاعات انبار و تنظیمات سرور حفظ می‌شوند.</div>';
-  modalMount('upd',{modalClass:'modal upd-modal',modalStyle:'width:760px;max-width:96vw',headHTML:'🚀 آپدیت نرم‌افزار از گیتهاب',bodyHTML:updBody,footHTML:actions+'<button onclick="closeModal()">بستن</button>',onClose:closeModal});
+    +'<div class="upd-hero"><div class="upd-hero-ico">🚀</div><div><div class="upd-hero-t">'+heroT+'</div><div class="upd-hero-s"><span id="updStStatus" class="'+(st.available?'upd-new':'upd-ok')+'">'+heroS+'</span></div></div></div>'
+    +updStepsHtml(stage)
+    +'<div id="updFlowWrap"></div>'
+    +'<div class="upd-vers"><div class="upd-ver"><div class="l">نسخهٔ فعلی</div><div class="v" id="updStCurrent">'+esc(st.currentVersion||'—')+'</div><div class="d">نصب‌شده روی این سرور</div></div>'
+    +'<div class="upd-arrow">⬅</div>'
+    +'<div class="upd-ver'+(st.available?' new':'')+'"><div class="l">آخرین نسخهٔ گیتهاب</div><div class="v" id="updStLatest">'+esc(st.latestVersion||st.currentVersion||'—')+'</div><div class="d" id="updStChecked">'+(st.lastCheckAt?'آخرین بررسی: '+fmtTime(st.lastCheckAt):'هنوز بررسی نشده')+'</div></div></div>'
+    +(chips?'<div class="upd-chips">'+chips+'</div>':'')
+    +notes
+    +'<div class="upd-sec-t">⚙️ تنظیمات بررسی خودکار</div>'
+    +'<div class="upd-settings"><label for="updUrl">لینک مخزن گیتهاب</label>'
+    +'<input id="updUrl" type="url" dir="ltr" placeholder="https://github.com/owner/repo" value="'+esc(st.repoUrl||'')+'" style="text-align:left">'
+    +'<div class="upd-auto-row"><div class="upd-interval-row"><label class="upd-auto-toggle" for="updEnabled"><input id="updEnabled" type="checkbox" onchange="updToggleInterval()"'+(st.enabled?' checked':'')+'> بررسی خودکار</label>'
+    +'<span style="color:var(--muted);font-size:12.5px">هر</span><input id="updMins" type="text" inputmode="numeric" min="60" max="1440" value="'+esc(st.intervalMinutes||60)+'"'+(st.enabled?'':' disabled')+' aria-label="فاصلهٔ بررسی خودکار" title="فاصلهٔ بررسی خودکار (۶۰ تا ۱۴۴۰ دقیقه)"><span class="upd-mins-unit">دقیقه یک‌بار</span></div>'
+    +'<button id="updSaveBtn" onclick="updSave()">✓ ذخیرهٔ تنظیمات</button></div>'
+    +'<div style="font-size:12px;color:var(--muted);line-height:1.9;margin-top:8px">فاصلهٔ بررسی بین ۶۰ تا ۱۴۴۰ دقیقه است. آپدیت فقط به ادمین اطلاع داده می‌شود و دانلود و نصب همیشه با تصمیم شما انجام می‌شود؛ دیتابیس انبار و عکس‌ها دست‌نخورده می‌مانند.</div></div>'
+    +'<details style="margin-top:16px"><summary style="cursor:pointer;font-weight:800;font-size:13px">🕰️ تاریخچهٔ آپدیت</summary><div class="rpt-table" style="margin-top:8px">'+hist+'</div></details>';
+  modalMount('upd',{modalClass:'modal upd-modal',modalStyle:'width:880px;max-width:96vw',headHTML:'🚀 آپدیت نرم‌افزار از گیتهاب',bodyHTML:updBody,footHTML:actions+'<button onclick="closeModal()">بستن</button>',onClose:closeModal});
   document.addEventListener('keydown',modalEsc);
   updToggleInterval();
 }
