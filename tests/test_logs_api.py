@@ -182,10 +182,11 @@ def test_legacy_empty_logs_does_not_wipe_history(clean_state):
         put_state(client, headers, logs=[])
         page = client.get("/api/logs?per_page=0", headers=headers).json()
         assert page["total"] == 3
-        # A real list from an old client still replaces the log.
+        # v3.7.0: a plain list from an old client appends (deduped by id),
+        # it can never wipe history; only admin logsReplace replaces.
         put_state(client, headers, logs=ROWS[:1])
-        page = client.get("/api/logs?per_page=0", headers=headers).json()
-        assert [row["id"] for row in page["rows"]] == ["a1"]
+        page = client.get("/api/logs?per_page=0&export=1", headers=headers).json()
+        assert page["total"] == 3
 
 
 def test_meta_summary(clean_state):
