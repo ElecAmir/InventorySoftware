@@ -47,19 +47,23 @@ $PyLauncher = Get-Command py.exe -ErrorAction SilentlyContinue
 if ($PyLauncher) { $PythonCandidates += @{ Path = $PyLauncher.Source; Args = @('-3') } }
 $PythonCommand = Get-Command python.exe -ErrorAction SilentlyContinue
 if ($PythonCommand) { $PythonCandidates += @{ Path = $PythonCommand.Source; Args = @() } }
+$LocalPython = Join-Path $env:LocalAppData 'Programs\Python\Python310\python.exe'
+if (Test-Path $LocalPython) { $PythonCandidates += @{ Path = $LocalPython; Args = @() } }
 $LocalPython = Join-Path $env:LocalAppData 'Programs\Python\Python311\python.exe'
 if (Test-Path $LocalPython) { $PythonCandidates += @{ Path = $LocalPython; Args = @() } }
 foreach ($candidate in $PythonCandidates) {
     try {
         $probe = & $candidate.Path @($candidate.Args) -c "import sys; print(sys.version_info[0], sys.version_info[1])" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $probe -match '^3\s+(11|1[2-9]|[2-9][0-9])$') {
+        # v88 (D-M4): the app's floor is Python 3.10 with no upper bound
+        # (tools/check_python.py) -- the old probe rejected 3.10 and 4.x.
+        if ($LASTEXITCODE -eq 0 -and ($probe -match '^3\s+(10|1[1-9]|[2-9][0-9])$' -or $probe -match '^[4-9]\s+\d+$' -or $probe -match '^[1-9][0-9]+\s+\d+$')) {
             $SystemPython = $candidate
             break
         }
     } catch {}
 }
 if (-not $SystemPython) {
-    Fail 'A real Python 3.11+ installation was not found. Install Python from python.org, enable the Python launcher, and retry. The Microsoft Store app alias is not sufficient.'
+    Fail 'A real Python 3.10+ installation was not found. Install Python from python.org, enable the Python launcher, and retry. The Microsoft Store app alias is not sufficient.'
 }
 
 function Invoke-SystemPython([string[]]$Arguments) {
@@ -75,10 +79,13 @@ function New-Venv() {
 
 # A venv is machine-specific and must never be copied between computers.
 # Validate the interpreter instead of trusting that the folder exists.
+# v88 (D-M4): the gate is the app's own -- Python >= 3.10
+# (tools/check_python.py). A working 3.10 venv used to fail this check
+# and get quarantined to venv.invalid.<timestamp> and rebuilt.
 $VenvIsUsable = $false
 if (Test-Path $Python) {
     try {
-        & $Python -c "import sys; raise SystemExit(0 if sys.version_info >= (3,11) else 1)" 2>$null
+        & $Python -c "import sys; raise SystemExit(0 if sys.version_info >= (3,10) else 1)" 2>$null
         $VenvIsUsable = ($LASTEXITCODE -eq 0)
     } catch { $VenvIsUsable = $false }
 }
@@ -102,7 +109,10 @@ if (-not (Test-Path $Uvicorn)) { Fail 'uvicorn was not installed.' }
 
 # Limit the daily server task to the local application directory and do not copy the DB.
 $AppDir = Join-Path $Root 'app'
-$Action = New-ScheduledTaskAction -Execute $Python -Argument "-m uvicorn main:app --host 0.0.0.0 --port $Port" -WorkingDirectory $AppDir
+$Runner = Join-Path $Root 'tools\server\run_server.py'
+# The launcher reads the port from app\port.txt at start and caps
+# logs\server.log through a rotating handler.
+$Action = New-ScheduledTaskAction -Execute $Python -Argument "`"$Runner`"" -WorkingDirectory $AppDir
 $Trigger = New-ScheduledTaskTrigger -AtStartup -RandomDelay (New-TimeSpan -Seconds 30)
 $Restart = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -MultipleInstances IgnoreNew
 $Principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
