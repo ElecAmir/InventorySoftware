@@ -228,8 +228,14 @@ body.light mark.hl{background:rgba(245,158,11,.42);}
 .upd-settings{background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:14px}
 .upd-settings label{font-size:12.5px;font-weight:700}
 .upd-settings input[type=url]{width:100%;margin:6px 0 12px}
-.upd-auto-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.upd-auto-row .upd-interval-row{flex:1;min-width:260px}
+/* v3.8.31: compact auto-check row — small interval field, centred save */
+.upd-auto-row{display:flex;flex-direction:column;align-items:center;gap:12px}
+.upd-auto-row .upd-interval-row{justify-content:center}
+#updMins{width:72px;flex:0 0 72px;text-align:center;padding-inline:6px;font-variant-numeric:tabular-nums}
+#updMins:disabled{opacity:.45;cursor:not-allowed}
+.upd-interval-row.off .upd-mins-unit,.upd-interval-row.off .upd-every{opacity:.45}
+.upd-save-row{display:flex;justify-content:center;width:100%}
+#updSaveBtn{min-width:180px}
 .upd-steps{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}
 .upd-step{flex:1;min-width:150px;display:flex;gap:9px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:12.5px;font-weight:700;color:var(--muted);background:var(--panel2)}
 .upd-step .n{width:26px;height:26px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;border:2px solid var(--border);font-size:12px}
@@ -2328,7 +2334,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.30</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.31</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -18789,83 +18795,6 @@ async function mouserRefreshDisplayed(){
 function mouserCard(){
   return `<div class="set-card"><div class="card-head"><div class="set-ico">🛒</div><div><h3>اتصال Mouser</h3><div class="card-sub">فقط ادمین</div></div><span class="card-badge info">ادمین</span></div><p>کلید API سایت Mouser و نرخ ارز را اینجا تنظیم کنید تا عکس، مشخصات، قیمت و موجودی قطعات مستقیم از Mouser دریافت شود.</p><div class="set-actions"><button class="primary grow" onclick="openMouserSettings()">🛒 تنظیمات Mouser</button></div></div>`;
 }
-/* ==== TEMP (v3.8.7): bulk Mouser image download — REMOVE LATER ====
-   Temporary tool for filling the 2000-part test database with images;
-   NOT a permanent feature. Removal: delete this whole TEMP block, the
-   one renderSettings line marked TEMP, the matching TEMP block in
-   app/main.py, and tests/test_v387_temp_bulk_images.py. */
-let _tempBulkTimer=null;
-function tempBulkImagesCard(){
-  setTimeout(tempBulkPoll,60);
-  return `<div class="set-card"><div class="card-head"><div class="set-ico">🖼️</div><div><h3>ابزار موقت: دانلود گروهی تصویرهای Mouser</h3><div class="card-sub">فقط ادمین — بعداً حذف می‌شود</div></div><span class="card-badge warn">موقت</span></div><p>برای قطعه‌هایی که لینک تصویر Mouser دارند ولی هنوز عکس ندارند، عکس را دانلود و ذخیره می‌کند؛ اگر نسخه باکیفیت عکس در Mouser باشد همان گرفته می‌شود وگرنه بندانگشتی. حدود 2 عکس در ثانیه؛ برای 2000 قطعه حدود 17 دقیقه طول می‌کشد. اتصال به Mouser ممکن است به VPN نیاز داشته باشد؛ قطعه‌هایی که دانلودشان نشود در پایان گزارش می‌شوند و می‌توانید دوباره اجرا کنید تا فقط همان‌ها تلاش شوند.</p><label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;cursor:pointer"><input type="checkbox" id="temp-bulk-upgrade" style="margin-top:3px"><span>عکس‌های موجود را هم با نسخه باکیفیت جایگزین کن <span class="bkp-hint">(فقط عکس‌هایی که از Mouser گرفته شده‌اند و فقط وقتی نسخه باکیفیت واقعاً بزرگ‌تر باشد؛ عکس دستی شما دست نمی‌خورد)</span></span></label><div id="temp-bulk-status" class="bkp-hint">وضعیت: آماده</div><div style="height:10px;background:var(--border,#ddd);border-radius:6px;overflow:hidden;margin:8px 0"><div id="temp-bulk-bar" style="height:100%;width:0%;background:var(--accent,#2563eb);transition:width .4s"></div></div><div id="temp-bulk-failures" class="bkp-hint"></div><div class="set-actions"><button class="primary grow" id="temp-bulk-start" onclick="tempBulkStart()">▶ شروع دانلود گروهی</button><button class="danger" id="temp-bulk-stop" onclick="tempBulkStop()" style="display:none">⏹ توقف</button></div></div>`;
-}
-async function tempBulkCall(path,method,payload){
-  const opts={method:method||'GET',headers:partImgHeaders()};
-  if(payload!==undefined){opts.headers=Object.assign({},opts.headers,{'Content-Type':'application/json'});opts.body=JSON.stringify(payload);}
-  const r=await fetch(path,opts);
-  let body={};try{body=await r.json();}catch(e){}
-  return {status:r.status,body};
-}
-function tempBulkRender(s){
-  const st=document.getElementById('temp-bulk-status');
-  if(!st)return;
-  const bar=document.getElementById('temp-bulk-bar');
-  const startBtn=document.getElementById('temp-bulk-start');
-  const stopBtn=document.getElementById('temp-bulk-stop');
-  const failBox=document.getElementById('temp-bulk-failures');
-  const pct=s.total?Math.round(100*s.done/s.total):0;
-  if(bar)bar.style.width=pct+'%';
-  const running=s.state==='running';
-  if(startBtn)startBtn.style.display=running?'none':'';
-  if(stopBtn)stopBtn.style.display=running?'':'none';
-  let txt='';
-  if(s.state==='idle')txt='وضعیت: آماده';
-  else if(running)txt='در حال دانلود… '+faNum(s.done)+' از '+faNum(s.total)+' ('+faNum(pct)+'٪) — موفق: '+faNum(s.ok)+'، ناموفق: '+faNum(s.failed)+(s.upgrade?'، ارتقایافته: '+faNum(s.upgraded||0)+'، بدون نسخه باکیفیت: '+faNum(s.kept||0):'')+(s.current?' — قطعه فعلی: '+s.current:'');
-  else if(s.state==='done')txt='تمام شد: '+faNum(s.ok)+' عکس ذخیره شد'+(s.upgrade?' ('+faNum(s.upgraded||0)+' ارتقایافته به نسخه باکیفیت، '+faNum(s.kept||0)+' بدون نسخه باکیفیت ماندند، '+faNum(s.skippedManual||0)+' عکس دستی دست نخوردند)':'')+'، '+faNum(s.failed)+' ناموفق، '+faNum(s.existing)+' از قبل عکس داشتند، '+faNum(s.noUrl)+' لینک تصویر نداشتند.';
-  else if(s.state==='stopped')txt='متوقف شد: '+faNum(s.ok)+' عکس ذخیره شد'+(s.upgrade?' ('+faNum(s.upgraded||0)+' ارتقایافته)':'')+'، '+faNum(s.failed)+' ناموفق، از مجموع '+faNum(s.total)+' قطعه. برای ادامه دوباره شروع کنید.';
-  else txt='خطا: '+(s.message||'نامشخص');
-  st.textContent=txt;
-  if(failBox){
-    if(s.failures&&s.failures.length){
-      failBox.innerHTML='نمونه ناموفق‌ها: '+s.failures.slice(0,10).map(f=>esc((f.code||f.name||'')+' — '+f.error)).join('؛ ')+(s.failed>s.failures.length?' … و '+faNum(s.failed-s.failures.length)+' مورد دیگر':'');
-    }else failBox.innerHTML='';
-  }
-}
-async function tempBulkPoll(){
-  if(!document.getElementById('temp-bulk-status')){tempBulkStopPolling();return;}
-  try{
-    const r=await tempBulkCall('/api/temp/mouser-bulk-images/status');
-    if(r.status===200){
-      tempBulkRender(r.body);
-      if(r.body.state==='running'){if(!_tempBulkTimer)_tempBulkTimer=setInterval(tempBulkPoll,1200);}
-      else{
-        tempBulkStopPolling();
-        if((r.body.state==='done'||r.body.state==='stopped')&&r.body.ok>0){
-          for(const k in PART_IMG_MISSING)delete PART_IMG_MISSING[k];
-        }
-      }
-    }
-  }catch(e){}
-}
-function tempBulkStopPolling(){if(_tempBulkTimer){clearInterval(_tempBulkTimer);_tempBulkTimer=null;}}
-async function tempBulkStart(){
-  try{
-    const up=document.getElementById('temp-bulk-upgrade');
-    const r=await tempBulkCall('/api/temp/mouser-bulk-images/start','POST',{upgrade:!!(up&&up.checked)});
-    if(r.status!==200){toast((r.body&&r.body.detail)||'شروع دانلود ممکن نشد','err');return;}
-    tempBulkRender(r.body);
-    if(!_tempBulkTimer)_tempBulkTimer=setInterval(tempBulkPoll,1200);
-    toast('دانلود گروهی تصویرها شروع شد','ok');
-  }catch(e){toast('ارتباط با سرور برقرار نشد','err');}
-}
-async function tempBulkStop(){
-  try{
-    const r=await tempBulkCall('/api/temp/mouser-bulk-images/stop','POST');
-    if(r.status===200)tempBulkRender(r.body);
-    toast('درخواست توقف ثبت شد','warn');
-  }catch(e){toast('ارتباط با سرور برقرار نشد','err');}
-}
-/* ==== /TEMP (v3.8.7 bulk Mouser image download) ==== */
 function openMouserSettings(){
   if(!(API_AUTH&&API_AUTH.isAdmin)){toast('این بخش فقط برای ادمین است','warn');return;}
   const r=apiJSON('GET','/api/mouser/config');
@@ -19049,16 +18978,15 @@ function renderSettings(){
   const notifBtn=(notifPerm==='default')?'<button onclick="invRequestDesktopNotif()">🔔 فعال‌سازی اعلان کروم</button>':'';
   let h=`<div class="toolbar"><div class="scope">⚙ تنظیمات</div></div><div class="set-grid">`;
   h+=`<div class="set-card"><div class="card-head"><div class="set-ico">👤</div><div><h3>حساب کاربری</h3><div class="card-sub">${esc(API_AUTH.user)}</div></div><span class="card-badge ${roleBadge}">${esc(isAdmin?'ادمین':(permCanEdit()?'دارای دسترسی':'فقط خواندنی'))}</span></div><div class="card-meta"><div class="cm-row"><span>نام کاربری</span><b>${esc(API_AUTH.user)}</b></div><div class="cm-row"><span>نوع دسترسی</span><b>${esc(role)}</b></div>${!isAdmin&&API_AUTH.approver?`<div class="cm-row"><span>تاییدکننده (سرپرست)</span><b>👤 ${esc(API_AUTH.approver)}</b></div>`:''}<div class="cm-row"><span>اعلان دسکتاپ کروم</span><b>${esc(notifLabel)}</b></div><div class="cm-row"><span>تاریخ ایجاد حساب</span><b>${esc(acctCreated())}</b></div></div><div class="set-actions">${!isAdmin?'<button class="primary grow" onclick="openMyPermissionsModal()">🛡 مشاهدهٔ دسترسی‌ها</button><button onclick="switchTab(\'track\')">📦 پیگیری سفارشات</button>':''}${notifBtn}<button class="danger grow" onclick="logout()">خروج از حساب</button></div></div>`;
-  h+=backupCard(isAdmin);
+  if(isAdmin)h+=usersCard(usersArr);
   h+=serverClockCard(isAdmin);
   h+=scaleCard();
-  if(isAdmin)h+=usersCard(usersArr);
+  h+=backupCard(isAdmin);
   if(isAdmin)h+=updateCard(true);
   if(isAdmin)h+=licSettingsCard();
   if(isAdmin)h+=serverNetCard();
   if(isAdmin)h+=storageCard();
   if(isAdmin)h+=mouserCard();
-  if(isAdmin)h+=tempBulkImagesCard(); /* TEMP v3.8.7 — remove with the TEMP blocks */
   h+='</div>';
   view.innerHTML=h;
   applyScale(currentScale());
@@ -24247,6 +24175,8 @@ function updToggleInterval(){
   mins.disabled=!box.checked;
   var lab=document.querySelector('.upd-auto-toggle');
   if(lab)lab.classList.toggle('on',box.checked);
+  var row=document.querySelector('.upd-interval-row');
+  if(row)row.classList.toggle('off',!box.checked);
 }
 function updateCard(isAdmin){
   if(!isAdmin)return '';
@@ -24353,8 +24283,8 @@ function updOpen(){
     +'<div class="upd-settings"><label for="updUrl">لینک مخزن گیتهاب</label>'
     +'<input id="updUrl" type="url" dir="ltr" placeholder="https://github.com/owner/repo" value="'+esc(st.repoUrl||'')+'" style="text-align:left">'
     +'<div class="upd-auto-row"><div class="upd-interval-row"><label class="upd-auto-toggle" for="updEnabled"><input id="updEnabled" type="checkbox" onchange="updToggleInterval()"'+(st.enabled?' checked':'')+'> بررسی خودکار</label>'
-    +'<span style="color:var(--muted);font-size:12.5px">هر</span><input id="updMins" type="text" inputmode="numeric" min="60" max="1440" value="'+esc(st.intervalMinutes||60)+'"'+(st.enabled?'':' disabled')+' aria-label="فاصلهٔ بررسی خودکار" title="فاصلهٔ بررسی خودکار (۶۰ تا ۱۴۴۰ دقیقه)"><span class="upd-mins-unit">دقیقه یک‌بار</span></div>'
-    +'<button id="updSaveBtn" onclick="updSave()">✓ ذخیرهٔ تنظیمات</button></div>'
+    +'<span class="upd-every" style="color:var(--muted);font-size:12.5px">هر</span><input id="updMins" type="text" inputmode="numeric" min="60" max="1440" value="'+esc(st.intervalMinutes||60)+'"'+(st.enabled?'':' disabled')+' aria-label="فاصلهٔ بررسی خودکار" title="فاصلهٔ بررسی خودکار (۶۰ تا ۱۴۴۰ دقیقه)"><span class="upd-mins-unit">دقیقه یک‌بار</span></div>'
+    +'<div class="upd-save-row"><button id="updSaveBtn" onclick="updSave()">✓ ذخیرهٔ تنظیمات</button></div></div>'
     +'<div style="font-size:12px;color:var(--muted);line-height:1.9;margin-top:8px">فاصلهٔ بررسی بین ۶۰ تا ۱۴۴۰ دقیقه است. آپدیت فقط به ادمین اطلاع داده می‌شود و دانلود و نصب همیشه با تصمیم شما انجام می‌شود؛ دیتابیس انبار و عکس‌ها دست‌نخورده می‌مانند.</div></div>'
     +'<details style="margin-top:16px"><summary style="cursor:pointer;font-weight:800;font-size:13px">🕰️ تاریخچهٔ آپدیت</summary><div class="rpt-table" style="margin-top:8px">'+hist+'</div></details>';
   modalMount('upd',{modalClass:'modal upd-modal',modalStyle:'width:880px;max-width:96vw',headHTML:'🚀 آپدیت نرم‌افزار از گیتهاب',bodyHTML:updBody,footHTML:actions+'<button onclick="closeModal()">بستن</button>',onClose:closeModal});
