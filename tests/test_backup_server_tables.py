@@ -99,7 +99,7 @@ def test_export_contains_every_critical_table(client):
     with main.SessionLocal() as db:
         auto = main._build_backup_payload(db)
     assert auto["serverTables"]["users"] == body["users"]
-    assert auto["_meta"]["backupVersion"] == 3
+    assert auto["_meta"]["backupVersion"] == 4
 
 
 def test_restore_brings_back_users_sessions_and_requests(client):
