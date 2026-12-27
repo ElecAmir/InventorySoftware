@@ -8,4 +8,3 @@ if not exist "venv\Scripts\python.exe" (
 )
 echo Searching for the inventory server on this network...
 "venv\Scripts\python.exe" "%~dp0client_discover.py"
-pause
