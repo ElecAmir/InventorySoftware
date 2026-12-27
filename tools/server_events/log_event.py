@@ -25,12 +25,9 @@ from datetime import datetime, timedelta, timezone
 DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "app", "inventory.db"))
 HISTORY_KEEP = 50000
 ACTOR = "server"
-_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
-
-
 def _fa(value):
-    """Western digits to Persian digits, matching the rest of the audit tab."""
-    return str(value).translate(_FA_DIGITS)
+    """Identity since 3.6.0: audit rows use Latin digits."""
+    return str(value)
 
 
 def _port(text):
