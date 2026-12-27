@@ -33,6 +33,7 @@ def _isolate(client):
 
     def clean():
         with main.SessionLocal() as db:
+            db.query(main.Lock).delete(synchronize_session=False)
             db.query(main.StockRequest).filter(main.StockRequest.requester.in_(names)).delete(
                 synchronize_session=False)
             db.query(main.UserSession).filter(main.UserSession.username.in_(names)).delete(
@@ -50,6 +51,12 @@ def _isolate(client):
     clean()
 
 
+def _basic(creds):
+    import base64
+    token = base64.b64encode(f"{creds[0]}:{creds[1]}".encode()).decode()
+    return {"Authorization": f"Basic {token}"}
+
+
 def _session(c, creds):
     with main.SessionLocal() as db:
         db.query(main.UserSession).filter(main.UserSession.username == creds[0]).delete(
@@ -57,7 +64,16 @@ def _session(c, creds):
         db.commit()
     r = c.post("/api/login", auth=creds)
     assert r.status_code == 200, r.text
-    return {"X-Session-Id": r.json()["session_id"]}
+    # v89: lock calls use headers only, so Basic auth must ride along.
+    return {**_basic(creds), "X-Session-Id": r.json()["session_id"]}
+
+
+def _lock_headers(c, headers):
+    """Headers carrying the caller's own edit lock (v89: reviewer actions
+    on a request need the lock)."""
+    r = c.post("/api/lock/edit", headers=headers)
+    assert r.status_code == 200, r.text
+    return {**headers, "X-Edit-Token": r.json()["token"]}
 
 
 def _setup(client, admin_h):
@@ -85,7 +101,8 @@ def _file(client, creds, headers, qty=2, project=""):
 def _events(client, admin_h, part_id=PART["id"]):
     r = client.get("/api/logs?kind=part_request&limit=500", auth=ADMIN, headers=admin_h)
     assert r.status_code == 200, r.text
-    return [x for x in r.json().get("rows", []) if x.get("partId") == part_id]
+    rows = [x for x in r.json().get("rows", []) if x.get("partId") == part_id]
+    return list(reversed(rows))  # API is newest-first; tests read oldest-first
 
 
 def test_admin_rejects_and_the_event_names_the_rejecting_user(client):
@@ -95,7 +112,8 @@ def test_admin_rejects_and_the_event_names_the_rejecting_user(client):
     rid = _file(client, VIEWER, viewer_h)
 
     before = len(_events(client, admin_h))
-    r = client.post("/api/stock-requests/%d/reject" % rid, auth=ADMIN, headers=admin_h)
+    r = client.post("/api/stock-requests/%d/reject" % rid, auth=ADMIN,
+                    headers=_lock_headers(client, admin_h))
     assert r.status_code == 200, r.text
     assert r.json()["row"]["status"] == "rejected"
     assert r.json()["row"]["rejectedBy"] == ADMIN[0]
@@ -132,7 +150,8 @@ def test_requester_edits_qty_and_project_and_event_records_it(client):
     assert row["qty"] == 5 and row["projectName"] == "بدون پروژه هدف" and row["note"] == "ویرایش‌شده"
     rows = _events(client, admin_h)
     assert len(rows) == before + 1 and "ویرایش کرد" in rows[-1]["details"]
-    assert "تعداد: 2 ← 5" in rows[-1]["details"]
+    # v3.8.14: before/after travel as structured changes.
+    assert {"label": "تعداد", "before": "2", "after": "5"} in rows[-1]["changes"]
 
     # No-op edits must not spam the log.
     r2 = client.patch("/api/stock-requests/%d" % rid, auth=VIEWER, headers=viewer_h,
