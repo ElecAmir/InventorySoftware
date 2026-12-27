@@ -156,12 +156,12 @@ def test_login_returns_created_at_and_seed_backfills_missing():
         with main.SessionLocal() as db:
             db.query(main.User).filter_by(username="tmpdate").delete()
             db.add(main.User(username="tmpdate",
-                             hashed_password=main.pwd_context.hash("x"),
+                             hashed_password=main.pwd_context.hash("x1234567"),
                              created_at=None))
             db.commit()
 
         import base64
-        tok = base64.b64encode(b"tmpdate:x").decode()
+        tok = base64.b64encode(b"tmpdate:x1234567").decode()
         r = client.post("/api/login", headers={"Authorization": f"Basic {tok}"})
         assert r.status_code == 200
         # NULL date is returned as-is here; the backfill below covers display.
