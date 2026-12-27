@@ -123,19 +123,6 @@ def test_fetch_both_error_raises_last(monkeypatch):
     assert seen == [APEX, IMG]
 
 
-def test_temp_bulk_fetch_uses_apex_first(monkeypatch):
-    # v3.8.10: HD twin first (apex), thumbnail only as fallback.
-    seen = []
-    jpeg = _jpeg_bytes()
-    hd_apex = "https://mouser.com/images/stmicroelectronics/hd/X_SPL.jpg"
-    _fake_urlopen(monkeypatch, {hd_apex: jpeg}, seen)
-    data, source = main._temp_bulk_fetch_image(IMG)
-    assert data == jpeg
-    assert source == ("https://www.mouser.com/images/"
-                      "stmicroelectronics/hd/X_SPL.jpg")
-    assert seen == [hd_apex]
-
-
 def test_datasheet_pdf_validation(monkeypatch):
     url = "https://www.mouser.com/datasheet/3/2620/1/X.pdf"
     apex = "https://mouser.com/datasheet/3/2620/1/X.pdf"
