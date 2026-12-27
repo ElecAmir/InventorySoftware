@@ -41,14 +41,14 @@ def test_network_info_forbidden_for_non_admin():
         with main.SessionLocal() as db:
             from main import User, pwd_context
             if not db.query(User).filter_by(username="tmpviewer2").first():
-                db.add(User(username="tmpviewer2", hashed_password=pwd_context.hash("x1y2z3"),
+                db.add(User(username="tmpviewer2", hashed_password=pwd_context.hash("x1y2z3a4"),
                             can_edit=False))
                 db.commit()
             db.query(main.UserSession).filter_by(username="tmpviewer2").delete()
             db.commit()
-        r = client.post("/api/login", headers=auth("tmpviewer2", "x1y2z3"))
+        r = client.post("/api/login", headers=auth("tmpviewer2", "x1y2z3a4"))
         assert r.status_code == 200, r.text
-        viewer = {**auth("tmpviewer2", "x1y2z3"), "X-Session-Id": r.json()["session_id"]}
+        viewer = {**auth("tmpviewer2", "x1y2z3a4"), "X-Session-Id": r.json()["session_id"]}
         try:
             assert client.get("/api/network", headers=viewer).status_code == 403
         finally:
