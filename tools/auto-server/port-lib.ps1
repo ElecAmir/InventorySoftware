@@ -67,7 +67,7 @@ function Get-ListenerOwner([object]$Conn) {
 function Test-IsOwnServerCommand([string]$CommandLine, [string]$Root) {
     if ([string]::IsNullOrEmpty($CommandLine)) { return $false }
     $pat = [regex]::Escape($Root.TrimEnd('\'))
-    return (($CommandLine -match '(?i)uvicorn\s+main:app') -and ($CommandLine -match $pat))
+    return (($CommandLine -match '(?i)(uvicorn\s+main:app|run_server\.py)') -and ($CommandLine -match $pat))
 }
 
 function Get-PortStatus([string]$Root, [int]$Port) {
