@@ -6,8 +6,15 @@ from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import inspect as _sa_inspect
 
 import main
+
+# The one readable Persian sentence _friendly_time_error returns for a failed
+# internet sync (app/main.py). Pinned here so a wording change fails loudly
+# instead of silently drifting from what the settings tab shows.
+FRIENDLY_TIME_ERROR = ("دسترسی به سرویس ساعت اینترنتی ممکن نشد؛ "
+                       "اتصال اینترنت را بررسی کنید و دوباره تلاش کنید")
 
 
 def auth(username="admin", password="admin123"):
@@ -24,18 +31,41 @@ def login_headers(client, username="admin", password="admin123"):
     return {**auth(username, password), "X-Session-Id": r.json()["session_id"]}
 
 
-@pytest.fixture(autouse=True)
-def _reset_clock():
-    yield
+def _reset_server_time_row():
+    """Restore the whole ServerTime row: offset, source, clock gate,
+    provider and clock source. A test that leaves the clock in admin-pc
+    mode (or with the gate closed after a failed startup sync) used to
+    leak into the next test, which reads the row at entry; restoring
+    before AND after each test keeps every test order-independent."""
+    # The fixture also runs before the first TestClient lifespan has
+    # migrated the temp DB; there is no row to restore yet, and the
+    # lifespan seeds the defaults (offset 0, system, gate open).
+    if not _sa_inspect(main.engine).has_table("server_time"):
+        return
     with main.SessionLocal() as db:
         main._save_time_state(db, 0.0, "system")
         main._save_provider(db, "ntp.time.ir")
+        main._save_clock_source(db, "internet")
         db.query(main.UserSession).filter_by(username="admin").delete()
         db.query(main.UserSession).filter_by(username="tmpviewer").delete()
         db.commit()
     # _save_time_state re-opens the gate; keep it explicit for isolation.
     with main.SessionLocal() as db:
+        row = db.query(main.ServerTime).filter_by(id=1).first()
+        assert row is not None
+        assert row.offset_seconds == 0.0
+        assert row.source == "system"
+        assert row.clock_ok is True
+        assert row.provider == "ntp.time.ir"
+        assert row.clock_source == "internet"
         assert main._is_clock_ok(db) is True
+
+
+@pytest.fixture(autouse=True)
+def _reset_clock():
+    _reset_server_time_row()
+    yield
+    _reset_server_time_row()
 
 
 class FakeResp:
@@ -67,9 +97,9 @@ def test_time_get_shape_visible_to_all_logged_in_users():
         with main.SessionLocal() as db:
             db.query(main.User).filter_by(username="tmpviewer").delete()
             db.commit()
-        assert client.post("/api/users", json={"username": "tmpviewer", "password": "x1y2z3"},
+        assert client.post("/api/users", json={"username": "tmpviewer", "password": "x1y2z3a4"},
                            headers=admin).status_code == 200
-        viewer = login_headers(client, "tmpviewer", "x1y2z3")
+        viewer = login_headers(client, "tmpviewer", "x1y2z3a4")
         assert client.get("/api/time", headers=viewer).status_code == 200
         assert client.post("/api/time", json={"action": "sync"}, headers=viewer).status_code == 403
         assert client.post("/api/time", json={"action": "manual", "tehran": "2026-10-15T20:35"},
@@ -297,14 +327,16 @@ def test_sync_failure_keeps_old_offset_and_reports(monkeypatch):
         assert r.status_code == 200, r.text
         body = r.json()
         assert body["ok"] is False
-        assert "گرفته نشد" in body["message"]
+        # The helper itself must produce exactly this sentence.
+        assert main._friendly_time_error(RuntimeError("boom")) == FRIENDLY_TIME_ERROR
+        assert body["message"] == FRIENDLY_TIME_ERROR
         # The previous offset stays in effect; the reason is stored for display.
         assert body["offset_seconds"] == 123.0
-        assert "گرفته نشد" in body["last_error"]
+        assert body["last_error"] == FRIENDLY_TIME_ERROR
         with main.SessionLocal() as db:
             row = db.query(main.ServerTime).filter_by(id=1).first()
             assert row.offset_seconds == 123.0
-            assert "گرفته نشد" in row.last_error
+            assert row.last_error == FRIENDLY_TIME_ERROR
 
 
 def test_fetch_internet_tries_ntp_then_http(monkeypatch):
@@ -363,7 +395,7 @@ def test_clock_gate_blocks_writes_until_admin_sets_time():
         # Every data-changing route is rejected with 423 + Persian guidance.
         assert client.post("/api/lock/edit", headers=admin).status_code == 423
         assert client.put("/api/state", json={}, headers=admin).status_code == 423
-        assert client.post("/api/users", json={"username": "g1", "password": "x1y2z3"},
+        assert client.post("/api/users", json={"username": "g1", "password": "x1y2z3a4"},
                            headers=admin).status_code == 423
         assert client.put("/api/password",
                           json={"old_password": "admin123", "new_password": "admin123"},
@@ -383,7 +415,7 @@ def test_clock_gate_blocks_writes_until_admin_sets_time():
         # Gate open again: lock + users work.
         assert client.post("/api/lock/edit", headers=admin).status_code == 200
         try:
-            assert client.post("/api/users", json={"username": "g1", "password": "x1y2z3"},
+            assert client.post("/api/users", json={"username": "g1", "password": "x1y2z3a4"},
                                headers=admin).status_code == 200
         finally:
             with main.SessionLocal() as db:
@@ -450,8 +482,8 @@ def test_admin_pc_forbidden_for_viewer():
         with main.SessionLocal() as db:
             db.query(main.User).filter_by(username="tmpviewer").delete()
             db.commit()
-        assert c.post("/api/users", json={"username": "tmpviewer", "password": "x1y2z3"}, headers=admin).status_code == 200
-        viewer = login_headers(c, "tmpviewer", "x1y2z3")
+        assert c.post("/api/users", json={"username": "tmpviewer", "password": "x1y2z3a4"}, headers=admin).status_code == 200
+        viewer = login_headers(c, "tmpviewer", "x1y2z3a4")
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc).isoformat()
         assert c.post("/api/time", json={"action": "admin-pc", "utc": now}, headers=viewer).status_code == 403
