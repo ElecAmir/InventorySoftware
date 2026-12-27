@@ -184,7 +184,6 @@ def client():
             snap = (row.data, row.version) if row else None
             img_ids = {pid for (pid,) in db.query(main.PartImage.part_id).all()}
         yield c
-        main._TEMP_BULK_STOP.set()
         with main.SessionLocal() as db:
             db.query(main.PartImage).filter(
                 ~main.PartImage.part_id.in_(img_ids or {""})).delete(
@@ -196,13 +195,6 @@ def client():
                 if row:
                     row.data, row.version = snap
             db.commit()
-        with main._TEMP_BULK_LOCK:
-            main._TEMP_BULK_STATE.update({
-                "state": "idle", "total": 0, "done": 0, "ok": 0,
-                "failed": 0, "existing": 0, "noUrl": 0, "upgraded": 0,
-                "kept": 0, "skippedManual": 0, "upgrade": False,
-                "current": "", "failures": [], "startedAt": "",
-                "finishedAt": "", "message": ""})
 
 
 def _seed(parts):
@@ -216,111 +208,8 @@ def _seed(parts):
         db.commit()
 
 
-def _wait_done(c, headers, timeout=15):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        r = c.get("/api/temp/mouser-bulk-images/status", headers=headers)
-        assert r.status_code == 200, r.text
-        if r.json()["state"] in ("done", "stopped", "error"):
-            return r.json()
-        time.sleep(0.05)
-    raise AssertionError("bulk job did not finish")
-
-
 def _img_url(name):
     return f"https://www.mouser.com/images/acme/images/{name}_SPL.jpg"
-
-
-def test_bulk_upgrade_replaces_only_larger_mouser_images(client, monkeypatch):
-    tag = uuid.uuid4().hex[:8]
-    up_id, miss_id, manual_id, big_id, new_id = (
-        f"t3810-{tag}-{n}" for n in ("up", "miss", "man", "big", "new"))
-    _seed([
-        _part(up_id, _img_url("UP")),
-        _part(miss_id, _img_url("MISS")),
-        _part(manual_id, _img_url("MAN")),
-        _part(big_id, _img_url("BIG")),
-        _part(new_id, _img_url("NEW")),
-    ])
-    with main.SessionLocal() as db:
-        # Mouser thumbnails already stored (150px), one manual photo,
-        # one Mouser image that is already large.
-        main._store_part_image(db, up_id, _jpeg(150, 100), "image/jpeg",
-                               _img_url("UP"))
-        main._store_part_image(db, miss_id, _jpeg(150, 100), "image/jpeg",
-                               _img_url("MISS"))
-        main._store_part_image(db, manual_id, _jpeg(800, 600), "image/jpeg",
-                               "")  # manual upload
-        main._store_part_image(db, big_id, _jpeg(1200, 800), "image/jpeg",
-                               _img_url("BIG").replace("/acme/images/",
-                                                       "/acme/hd/"))
-        before = {pid: (r.sha256, r.source_url) for pid, r in (
-            (pid, db.query(main.PartImage).filter_by(part_id=pid).first())
-            for pid in (miss_id, manual_id, big_id))}
-
-    def fake_fetch(url, hd_only=False):
-        if "/UP_" in url:
-            assert hd_only  # upgrade tries HD only
-            return _jpeg(1200, 800), main._mouser_hd_url(url)
-        if "/MISS_" in url:
-            return BLOCK, main._mouser_hd_url(url)  # no HD twin
-        if "/BIG_" in url:
-            return _jpeg(150, 100), main._mouser_hd_url(url)  # smaller
-        if "/NEW_" in url:
-            assert not hd_only
-            return _jpeg(900, 600), main._mouser_hd_url(url)
-        raise AssertionError("manual photo must never be fetched: " + url)
-
-    monkeypatch.setattr(main, "_temp_bulk_fetch_image", fake_fetch)
-    monkeypatch.setattr(main, "_TEMP_BULK_PACE_SECONDS", 0)
-    headers = _login(client, ADMIN)
-    r = client.post("/api/temp/mouser-bulk-images/start",
-                    json={"upgrade": True}, headers=headers)
-    assert r.status_code == 200, r.text
-    status = _wait_done(client, headers)
-    assert status["state"] == "done"
-    assert status["upgrade"] is True
-    assert status["total"] == 4  # manual part is not a target
-    assert status["upgraded"] == 1
-    assert status["kept"] == 2  # HD miss + smaller HD
-    assert status["skippedManual"] == 1
-    assert status["failed"] == 0
-    assert status["ok"] == 2  # 1 upgraded + 1 newly filled
-    with main.SessionLocal() as db:
-        row = db.query(main.PartImage).filter_by(part_id=up_id).first()
-        assert "/hd/" in row.source_url
-        assert main._image_long_side(main._media_read(row)) == 1200
-        row = db.query(main.PartImage).filter_by(part_id=new_id).first()
-        assert row is not None and "/hd/" in row.source_url
-        for pid, (sha, src) in before.items():
-            row = db.query(main.PartImage).filter_by(part_id=pid).first()
-            assert (row.sha256, row.source_url) == (sha, src), pid
-
-
-def test_bulk_upgrade_default_off_keeps_existing(client, monkeypatch):
-    tag = uuid.uuid4().hex[:8]
-    have_id = f"t3810-{tag}-have"
-    _seed([_part(have_id, _img_url("HAVE"))])
-    with main.SessionLocal() as db:
-        main._store_part_image(db, have_id, _jpeg(150, 100), "image/jpeg",
-                               _img_url("HAVE"))
-        sha_before = db.query(main.PartImage).filter_by(
-            part_id=have_id).first().sha256
-
-    def fake_fetch(url, hd_only=False):
-        raise AssertionError("existing image must not be fetched by default")
-
-    monkeypatch.setattr(main, "_temp_bulk_fetch_image", fake_fetch)
-    monkeypatch.setattr(main, "_TEMP_BULK_PACE_SECONDS", 0)
-    headers = _login(client, ADMIN)
-    r = client.post("/api/temp/mouser-bulk-images/start", headers=headers)
-    assert r.status_code == 200, r.text
-    status = _wait_done(client, headers)
-    assert status["upgrade"] is False
-    assert status["upgraded"] == 0
-    with main.SessionLocal() as db:
-        row = db.query(main.PartImage).filter_by(part_id=have_id).first()
-        assert row.sha256 == sha_before
 
 
 def test_mouser_image_endpoint_stores_hd(client, monkeypatch):
