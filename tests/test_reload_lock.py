@@ -29,7 +29,9 @@ def test_same_user_can_reacquire_edit_lock_after_reload():
         # A reload loses the in-memory token; the same active device session remains.
         second = client.post("/api/lock/edit", headers=headers)
         assert second.status_code == 200
-        assert second.json()["token"] != first_token
+        # v88 (A12): re-acquiring the lock as the same user returns the SAME
+        # token instead of silently killing the other tab's edit session.
+        assert second.json()["token"] == first_token
 
         with main.SessionLocal() as db:
             db.query(main.Lock).filter_by(resource="edit").delete()
