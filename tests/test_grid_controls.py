@@ -47,3 +47,33 @@ def test_sticky_header_tracks_vertical_scroller_and_table_end():
     assert 'copy.style.left' in src
     assert 'refreshFloatCopy' in src
     assert 'modal-body' in src
+
+
+def test_bom_card_header_and_buttons_stay_above_floating_header():
+    html = PAGE.read_text(encoding='utf-8')
+    assert '.prj-use>.t{position:sticky;top:0;z-index:26;' in html
+    assert '.ghf-wrap{position:fixed;z-index:25;' in html
+    assert '.ghf-card::after' in html and '.ghf-card::before' in html
+    src = function('syncStickyGridHeaders')
+    assert 'cgHead' in src
+    assert 'visBot' in src
+    sched = function('scheduleStickyListOffset')
+    assert "view.addEventListener('scroll',()=>{syncStickyGridHeaders();" in sched
+
+
+def test_ui_fixes_banner_tabs_export_toolbar_corners_and_mobile():
+    html = PAGE.read_text(encoding='utf-8')
+    assert 'id="modeBanner"' not in html
+    assert '.banner.preview' not in html and '.banner.edit' not in html
+    assert html.index('id="tab-pur"') < html.index('id="tab-set"')
+    assert '<button class="primary" onclick="openPartsXlsx(\'${view}\')"' in html
+    assert '>⬆ Export in Excel</button>`' in html
+    assert 'margin-right:auto;justify-content:flex-end;' in html
+    assert ".ghf-wrap::before,.ghf-wrap::after{content:\"\";position:absolute;top:-1px;width:11px;height:11px;z-index:2;}" in html
+    assert ".overlay .req-table-wrap" in function('syncStickyGridHeaders')
+    assert "grid.closest('.prj-use,.history-section,.modal,.detail-card')" in function('syncStickyGridHeaders')
+    # Item 10: the mobile sidebar is the floating glass card, not an opaque
+    # full-height drawer.
+    assert "#sideBar .side-inner{top:calc(var(--topbar-h,59px) + 10px);bottom:10px;right:10px;width:min(86vw,340px);padding:12px}" in html
+    assert "background:var(--glass-bg)" in html
+    assert ".unas-main,.idle-main{width:100%;max-width:100%;min-width:0;}" in html
