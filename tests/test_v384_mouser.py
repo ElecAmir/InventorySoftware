@@ -55,15 +55,14 @@ def test_parse_link_and_pick():
     assert out["stock"] == 392509
 
 
-def test_config_masked_and_rates(client, admin_h):
+def test_config_masked_no_rates(client, admin_h):
     r = client.post("/api/mouser/config", auth=ADMIN, headers=admin_h,
-                    json={"apiKey": "12345678-aaaa-bbbb-cccc-1234567890ab",
-                          "usdRate": 90000, "eurRate": 98000})
+                    json={"apiKey": "12345678-aaaa-bbbb-cccc-1234567890ab"})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["hasKey"] is True
     assert "12345678-aaaa" not in str(body)
-    assert body["usdRate"] == 90000 and body["eurRate"] == 98000
+    assert "usdRate" not in body and "eurRate" not in body  # v3.8.32
     r = client.get("/api/mouser/config")
     assert r.status_code in (401, 403)
 
@@ -77,7 +76,7 @@ def test_part_lookup(client, admin_h, monkeypatch):
     d = r.json()
     assert d["mouserPartNumber"] == "512-2N7002"
     assert d["currency"] == "EUR"
-    assert d["rates"]["EUR"] == 98000
+    assert "rates" not in d  # v3.8.32: Toman conversion removed
 
 
 def test_mouser_ui_present():
