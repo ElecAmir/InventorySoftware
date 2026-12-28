@@ -1,7 +1,7 @@
 @echo off
 REM ==========================================================================
 REM Inventory Project -- open the app in the browser
-REM Installed by InventoryProject-Setup-3.8.31.exe to
+REM Installed by InventoryProject-Setup-3.8.32.exe to
 REM   %LOCALAPPDATA%\InventoryProject\tools\build\open_app.bat
 REM
 REM The port is read from app\port.txt (single source of truth, default
