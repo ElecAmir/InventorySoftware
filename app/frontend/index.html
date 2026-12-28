@@ -2283,7 +2283,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 .img-stage-overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(91,140,255,.16);color:var(--accent);font-weight:800;font-size:14px;pointer-events:none;border-radius:14px}
 .img-stage.drag .img-stage-overlay{display:flex}
 .img-remove-chip{position:absolute;top:8px;inset-inline-end:8px;display:none;align-items:center;gap:4px;padding:4px 10px;border:1px solid rgba(248,113,113,.5);border-radius:999px;background:rgba(20,24,36,.82);color:#fca5a5;font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
-.img-remove-chip:hover{background:rgba(248,113,113,.2);color:#fecaca}
+.img-remove-chip:hover{background:#b91c1c;color:#fff;border-color:#fca5a5}
 .img-stage.has-img .img-remove-chip{display:inline-flex}
 .img-controls{min-width:0;display:flex;flex-direction:column;gap:10px}
 .img-src-tabs{display:flex;gap:4px;padding:4px;background:var(--panel2);border:1px solid var(--border-soft);border-radius:12px}
@@ -2296,7 +2296,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 .img-link-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .img-fetch-btn{align-self:flex-start}
 .img-drop-hint{border:1.5px dashed var(--border);border-radius:12px;padding:14px;text-align:center;color:var(--muted);font-size:12.5px;line-height:2;background:var(--panel2)}
-.img-drop-hint b{color:var(--text)}
+.img-drop-hint b{color:var(--text);font-weight:400}
 .img-drop-hint kbd{direction:ltr;display:inline-block;padding:0 6px;border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;background:var(--panel);font-family:inherit;font-size:11px;color:var(--text)}
 .part-img-status{display:none;align-items:center;gap:7px;font-size:12.5px;font-weight:700;border-radius:10px;padding:8px 11px;line-height:1.8}
 .part-img-status.show{display:flex}
@@ -2334,7 +2334,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.31</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.32</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -9837,7 +9837,7 @@ function renderPartDetail(){
   specs+=_longAttrs.join('');
   const noteSpec=longSpec('یادداشت',p.note||'','note','spec-note');
   let h=`<div class="part-head"><div><div class="part-title">${esc(p.name)}</div><div class="part-sub">${esc(p.value||'')}</div></div><div style="margin-right:auto"></div>`;
-  h+=`<div style="display:flex;gap:8px"><button class="primary" onclick="openMouserPart('${p.id}')" title="مشخصات، قیمت و موجودی زنده از Mouser">🛒 Mouser</button>`;
+  h+=`<div style="display:flex;gap:8px">`+(p.imgLink2?`<button class="primary" onclick="openMouserPart('${p.id}')" title="مشخصات، قیمت و موجودی زنده از Mouser">🛒 Mouser</button>`:'')+`<button onclick="openPartHistory('${p.id}')" title="خریدها و تغییرات مشخصات این قطعه">📜 تاریخچه‌ی قطعه</button>`;
   if(ui.editMode&&permWarehouseFull())h+=`<button onclick="openEditPart('${p.id}')">✎ ویرایش مشخصات</button><button class="danger" onclick="askDeletePart('${p.id}')">حذف قطعه</button>`;
   h+='</div>';
   if(!(API_AUTH&&API_AUTH.isAdmin)){
@@ -9915,7 +9915,7 @@ function renderPartDetail(){
   if(ins.length===0)h+='<div class="hist-empty">هنوز ورودی ثبت نشده است</div>';
   ins.forEach(l=>{
     h+=`<div class="log-card inn"><div class="top"><span class="qty">＋ ${faNum(l.qty!=null?l.qty:0)}</span><span class="when">${fmtTime(l.ts)}</span></div>`;
-    const det=[l.source?('فروشنده: '+esc(l.source)):'',l.buyDate?('تاریخ خرید: '+esc(isoToJalali(String(l.buyDate).slice(0,10))||l.buyDate)):'',l.purchaseOrderCode?('کد سفارش خرید: '+esc(l.purchaseOrderCode)):'',l.price?('قیمت: '+faNum(l.price)):''].filter(Boolean).join(' — ');
+    const det=[l.source?('فروشنده: '+esc(l.source)):'',l.buyDate?('تاریخ خرید: '+esc(isoToJalali(String(l.buyDate).slice(0,10))||l.buyDate)):'',l.purchaseOrderCode?('کد سفارش خرید: '+esc(l.purchaseOrderCode)):'',l.purchaseLink?('لینک خرید: <a href="'+esc(l.purchaseLink)+'" target="_blank" rel="noopener">کلیک کنید 🔗</a>'):'',l.price?('قیمت: '+faNum(l.price)):''].filter(Boolean).join(' — ');
     if(det)h+=`<div class="det">${det}</div>`;
     if(l.note)h+=`<div class="note">${esc(l.note)}</div>`;
     h+='</div>';
@@ -15055,6 +15055,7 @@ function logExtraLines(l){
   if(!l.supplier)add('منبع',l.source);
   add('پروژه',l.project);
   add('کد سفارش خرید',l.purchaseOrderCode);
+  add('لینک خرید',l.purchaseLink);
   if(l.buyDate)add('تاریخ خرید',isoToJalali(String(l.buyDate).slice(0,10))||l.buyDate);
   if(l.exitDate)add('تاریخ خروج',isoToJalali(String(l.exitDate).slice(0,10))||l.exitDate);
   return out;
@@ -15430,7 +15431,7 @@ function addLog(action,part,extra){
     qty:extra.qty,qtyBefore:qtyBefore,qtyAfter:qtyAfter,delta:delta,
     source:extra.source||'',supplier:extra.supplier||'',project:extra.project||'',
     note:extra.note||'',buyDate:extra.buyDate||'',exitDate:extra.exitDate||'',
-    purchaseOrderCode:extra.purchaseOrderCode||'',
+    purchaseOrderCode:extra.purchaseOrderCode||'',purchaseLink:extra.purchaseLink||'',
     changes:extra.changes||[],eventStatus:extra.eventStatus||'',
     details:extra.details||''});
 }
@@ -15441,7 +15442,7 @@ function addEntityLog(action,name,details,actionType,entityType){
 }
 // Human-readable before → after summary for an edit, so the history answers
 // "what exactly changed?" instead of only "someone edited this part".
-const PART_LOG_FIELDS=[['stockCode','کد انبار'],['name','نام'],['value','مقدار'],['unit','واحد'],['locationId','گروه'],['palletId','پالت'],['projectRef','پروژه مرتبط'],['qty','تعداد'],['buyDate','تاریخ خرید'],['source','تأمین‌کننده'],['price','قیمت'],['lowMin','حد هشدار'],['note','یادداشت']];
+const PART_LOG_FIELDS=[['stockCode','کد انبار'],['name','نام'],['value','مقدار'],['unit','واحد'],['locationId','گروه'],['palletId','پالت'],['projectRef','پروژه مرتبط'],['qty','تعداد'],['buyDate','تاریخ خرید'],['source','تأمین‌کننده'],['price','قیمت'],['lowMin','حد هشدار'],['note','یادداشت'],['imgLink','لینک LCSC'],['imgLink2','لینک Mouser']];
 function partChangeDetails(before,p){
   const out=[];
   PART_LOG_FIELDS.forEach(([k,label])=>{
@@ -16899,6 +16900,60 @@ function subsSearchKey(e, inp) {
   const first = document.querySelector('#subs-results .subs-res button');
   if (first) first.click();
 }
+
+/* v3.8.32 — «تاریخچه‌ی قطعه»: purchases (purchase orders from DB +
+   stock-in events) and field changes (before/after from warehouse
+   events, recorded by partChangeDetails since v3.8.14). */
+function openPartHistory(id){
+  const p=state.parts.find(x=>x.id===id);if(!p)return;
+  const root=document.getElementById('modal-root');_MODAL.dirty=false;
+  root.innerHTML='<div class="overlay" onclick="if(event.target===this)modalOutsideClick()"><div class="modal modal-wide" style="width:860px;max-width:96vw"><div class="modal-head">📜 تاریخچه‌ی قطعه — '+esc(p.name)+(p.stockCode?(' <span class="muted">('+esc(p.stockCode)+')</span>'):'')+'</div><div class="modal-body" style="gap:16px" id="part-hist-body"><p>⏳ در حال بارگذاری…</p></div><div class="modal-foot"><button class="primary" onclick="closeModal()">بستن</button></div></div></div>';
+  document.addEventListener('keydown',modalEsc);
+  const logs=partLogs(p);
+  const ins=logs.filter(l=>l.action==='in'||l.action==='add');
+  const edits=logs.filter(l=>l.action==='edit'||l.actionType==='part_edit');
+  let pos=[];let isAdmin=false;
+  try{
+    const r=apiJSON('GET','/api/parts/'+encodeURIComponent(id)+'/purchase-history?limit=200');
+    if(r.status===200&&r.body){pos=r.body.rows||[];isAdmin=!!r.body.isAdmin;}
+  }catch(e){}
+  const stFa={ordered:'سفارش ثبت‌شده',completed:'تکمیل‌شده',canceled:'لغوشده'};
+  const buyRows=[];
+  pos.forEach(po=>{
+    buyRows.push({ts:po.orderDate||po.orderedAt||'',html:
+      '<b>'+esc(po.supplier||'—')+'</b> — '+faNum(po.qtyOrdered)+' '+esc(po.unit||p.unit||'عدد')
+      +(po.qtyReceived?' (دریافتی: '+faNum(po.qtyReceived)+')':'')
+      +' — '+(stFa[po.status]||esc(po.status))
+      +(po.orderCode?(' — کد سفارش خرید: '+esc(po.orderCode)):'')
+      +(isAdmin&&po.price?(' — مبلغ: '+faNum(po.price)):'')
+      +(po.projectName?(' — پروژه: '+esc(po.projectName)):'')
+      +(isAdmin&&po.link&&/^https?:\/\//i.test(po.link)?(' — <a href="'+esc(po.link)+'" target="_blank" rel="noopener">لینک خرید 🔗</a>'):'')
+      +'<div class="muted" style="font-size:11.5px">تاریخ سفارش: '+esc(isoToJalali(String(po.orderDate||po.orderedAt||'').slice(0,10))||'—')
+      +(po.completedAt?(' — تکمیل: '+fmtTime(po.completedAt)):'')
+      +(po.orderedBy?(' — ثبت‌کننده: '+esc(po.orderedBy)):'')+'</div>'});
+  });
+  ins.forEach(l=>{
+    buyRows.push({ts:l.buyDate||l.ts||'',html:
+      '<b>'+esc(l.source||l.supplier||'ورود انبار')+'</b> — ورود '+faNum(l.qty!=null?l.qty:0)+' '+esc(p.unit||'عدد')
+      +(l.purchaseOrderCode?(' — کد سفارش خرید: '+esc(l.purchaseOrderCode)):'')
+      +(l.price?(' — قیمت: '+faNum(l.price)):'')
+      +(l.purchaseLink&&/^https?:\/\//i.test(l.purchaseLink)?(' — <a href="'+esc(l.purchaseLink)+'" target="_blank" rel="noopener">لینک خرید 🔗</a>'):'')
+      +(l.note?(' — '+esc(l.note)):'')
+      +'<div class="muted" style="font-size:11.5px">'+(l.buyDate?('تاریخ خرید: '+esc(isoToJalali(String(l.buyDate).slice(0,10))||l.buyDate)+' — '):'')+'ثبت ورود: '+fmtTime(l.ts)+(l.user?(' — کاربر: '+esc(l.user)):'')+'</div>'});
+  });
+  buyRows.sort((a,b)=>String(b.ts).localeCompare(String(a.ts)));
+  let h='<div><div class="bkp-sec-t">🛒 خریدهای این قطعه ('+faNum(buyRows.length)+')</div>';
+  h+=buyRows.length?buyRows.map(r=>'<div class="log-card inn" style="margin:6px 0"><div class="det">'+r.html+'</div></div>').join('')
+    :'<div class="hist-empty">خریدی برای این قطعه ثبت نشده است</div>';
+  h+='</div><div><div class="bkp-sec-t">✎ تغییرات مشخصات قطعه ('+faNum(edits.length)+')</div>';
+  if(!edits.length)h+='<div class="hist-empty">تغییری در مشخصات این قطعه ثبت نشده است</div>';
+  edits.slice().sort((a,b)=>String(b.ts).localeCompare(String(a.ts))).forEach(l=>{
+    h+='<div class="log-card" style="margin:6px 0"><div class="top"><span class="when">'+fmtTime(l.ts)+'</span>'+(l.user?('<span class="muted">'+esc(l.user)+'</span>'):'')+'</div>'
+      +'<div class="det">'+logDetailHTML(l)+'</div></div>';
+  });
+  h+='</div>';
+  const box=document.getElementById('part-hist-body');if(box)box.innerHTML=h;
+}
 function openStockIn(id){
   if(!ui.editMode||!permStockIO()){toast('دسترسی ورود و خروجی قطعه ندارید','err');return;}
   const p=state.parts.find(x=>x.id===id);if(!p)return;
@@ -16908,15 +16963,18 @@ function openStockIn(id){
     {key:'source',label:'منبع / فروشگاه',type:'text',value:p.source||'',sug:'source'},
     {key:'buyDate',label:'تاریخ خرید (شمسی)',type:'jalalidate',maxToday:true,value:todayIso},
     {key:'purchaseOrderCode',label:'کد سفارش خرید (اختیاری)',type:'text',value:'',hint:'می‌تواند تکراری باشد؛ چند قطعه با یک کد سفارش خرید ورود می‌خورند.'},
+    {key:'purchaseLink',label:'لینک خرید (اختیاری)',type:'text',value:'',hint:'لینک صفحه خرید این قطعه؛ در رویدادهای انبار و تاریخچه قطعه ثبت می‌شود.'},
     {key:'note',label:'یادداشت',type:'textarea',value:''}
   ];
   openModal('ورود موجودی — '+p.name,fields,v=>{
     const q=parseInt(v.qty,10);if(!q||q<=0){toast('تعداد نامعتبر است','err');return;}
     if(v.buyDate&&v.buyDate>todayIso){toast('تاریخ خرید نمی‌تواند در آینده باشد','err');return;}
     const poCode=String(v.purchaseOrderCode||'').trim();
+    const buyLink=String(v.purchaseLink||'').trim();
+    if(buyLink&&!/^https?:\/\/[^\s]+$/i.test(buyLink)){toast('لینک خرید باید با http:// یا https:// شروع شود','err');return;}
     p.qty=(Number(p.qty)||0)+q;if(v.source)p.source=purCanonicalSupplierInput(v.source);if(v.buyDate)p.buyDate=v.buyDate;
     const fulfilled=fulfilPending(p.id);
-    addLog('in',p,{qty:q,source:v.source,note:v.note,buyDate:v.buyDate||'',purchaseOrderCode:poCode});
+    addLog('in',p,{qty:q,source:v.source,note:v.note,buyDate:v.buyDate||'',purchaseOrderCode:poCode,purchaseLink:buyLink});
     const okBtn=document.getElementById('modal-ok');if(okBtn)okBtn.disabled=true;
     /* v3.8.12: render only after the save is confirmed, so the part
        page (quantity + history) updates in place instead of showing
@@ -16931,9 +16989,12 @@ function openStockOut(id){
   if(!ui.editMode||!permStockIO()){toast('دسترسی ورود و خروجی قطعه ندارید','err');return;}
   const p=state.parts.find(x=>x.id===id);if(!p)return;
   const todayIso=serverTodayIso();
+  const projOpts='<option value="__none__">— انتخاب پروژه —</option><option value="">بدون پروژه‌ی هدف</option>'+(state.projects||[]).slice().sort(faCmp).map(function(pr){
+    return '<option value="'+esc(pr.name)+'">'+esc(pr.name)+' — '+esc(prjGroupPath(pr.groupId)||'بدون گروه')+'</option>';
+  }).join('');
   const fields=[
     {key:'qty',req:true,label:'تعداد خروجی',type:'number',value:1,min:1},
-    {key:'project',label:'نام پروژه / دلیل مصرف',type:'text',value:'',sug:'project'},
+    {key:'project',label:'نام پروژه / دلیل مصرف — با زدن این فیلد، فهرست پروژه‌ها باز می‌شود',type:'select',value:'__none__',options:projOpts},
     {key:'exitDate',label:'تاریخ خروج (شمسی)',type:'jalalidate',maxToday:true,value:todayIso},
     {key:'note',label:'یادداشت',type:'textarea',value:''}
   ];
@@ -16941,6 +17002,7 @@ function openStockOut(id){
     const q=parseInt(v.qty,10);if(!q||q<=0){toast('تعداد نامعتبر است','err');return;}
     if(v.exitDate&&v.exitDate>todayIso){toast('تاریخ خروج نمی‌تواند در آینده باشد','err');return;}
     if(q>availableOf(p)){toast('تعداد خروجی بیشتر از موجودی قابل دسترس ('+faNum(availableOf(p))+') است','err');return;}
+    if(v.project==='__none__'){toast('پروژه‌ی هدف را انتخاب کن یا «بدون پروژه‌ی هدف» را بزن','err');return;}
     p.qty=Math.max(0,(Number(p.qty)||0)-q);addLog('out',p,{qty:q,project:v.project,note:v.note,exitDate:v.exitDate||''});
     const okBtn=document.getElementById('modal-ok');if(okBtn)okBtn.disabled=true;
     save(savedOk=>{closeModal();renderAll();if(savedOk)toast('خروج ثبت شد','ok');});
@@ -17757,13 +17819,19 @@ function openLoginForm(cb){
   _loginCallback=cb||null;
   if(_confirmKeys){document.removeEventListener('keydown',_confirmKeys);_confirmKeys=null;}
   const root=document.getElementById('modal-root');
+  /* v3.8.32: a real <form> with submit — Chrome's credential manager
+     only offers the saved login from the USERNAME field (and offers to
+     save after login) when username+password+submit live in one form;
+     the old div layout only triggered it from the password field. */
   root.innerHTML=`<div class="overlay" tabindex="0" onclick="if(event.target===this)closeModal()"><div class="modal" style="width:400px"><div class="modal-head">ورود به سامانه</div>
+    <form id="lf-form" method="post" action="/api/login" autocomplete="on">
     <div class="modal-body" style="gap:14px">
-      <div><label>نام کاربری</label><input id="lf-user" type="text" name="username" autocomplete="username" placeholder="admin"></div>
-      <div><label>رمز عبور</label><input id="lf-pass" type="password" name="password" autocomplete="current-password" placeholder="••••••"></div>
+      <div><label for="lf-user">نام کاربری</label><input id="lf-user" type="text" name="username" autocomplete="username" placeholder="admin"></div>
+      <div><label for="lf-pass">رمز عبور</label><input id="lf-pass" type="password" name="password" autocomplete="current-password" placeholder="••••••"></div>
       <div id="lf-err" style="color:var(--red);font-size:12.5px;min-height:16px"></div>
     </div>
-    <div class="modal-foot"><button class="primary" id="lf-ok">ورود</button><button id="lf-force" style="display:none;background:var(--red);border-color:var(--red);color:#fff">خروج از دستگاه دیگر و ورود اینجا</button><button onclick="closeModal()">انصراف</button></div>
+    <div class="modal-foot"><button type="submit" class="primary" id="lf-ok">ورود</button><button type="button" id="lf-force" style="display:none;background:var(--red);border-color:var(--red);color:#fff">خروج از دستگاه دیگر و ورود اینجا</button><button type="button" onclick="closeModal()">انصراف</button></div>
+    </form>
   </div></div>`;
   const ok=document.getElementById('lf-ok');
   const forceBtn=document.getElementById('lf-force');
@@ -17816,7 +17884,9 @@ function openLoginForm(cb){
     }
   };
   const tryLogin=()=>doLogin(false);
-  ok.onclick=tryLogin;
+  const lfForm=document.getElementById('lf-form');
+  if(lfForm)lfForm.addEventListener('submit',e=>{e.preventDefault();tryLogin();});
+  else ok.onclick=tryLogin;
   forceBtn.onclick=()=>doLogin(true);
   document.addEventListener('keydown',modalEsc);
   root.querySelectorAll('#lf-user,#lf-pass').forEach(field=>field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tryLogin();}}));
@@ -18714,12 +18784,6 @@ function mouserStockCell(p){
   if(m.stock>0)return '<span style="color:var(--green);font-weight:700">✓ '+faNum(m.stock)+'</span>';
   return '<span style="color:var(--red);font-weight:700">✗ ناموجود</span>';
 }
-function mouserToman(price,currency,rates){
-  if(price==null||!rates)return '';
-  const rate=currency==='USD'?rates.USD:(currency==='EUR'?rates.EUR:0);
-  if(!rate)return '';
-  return '≈ '+Math.round(price*rate).toLocaleString('en-US')+' تومان';
-}
 async function partImgFetchFromMouser(id){
   if(!id){toast('اول قطعه را ثبت کنید، بعد تصویر را دانلود کنید','err');return;}
   const inp=document.getElementById('mf-imgLink2');
@@ -18793,7 +18857,7 @@ async function mouserRefreshDisplayed(){
 }
 
 function mouserCard(){
-  return `<div class="set-card"><div class="card-head"><div class="set-ico">🛒</div><div><h3>اتصال Mouser</h3><div class="card-sub">فقط ادمین</div></div><span class="card-badge info">ادمین</span></div><p>کلید API سایت Mouser و نرخ ارز را اینجا تنظیم کنید تا عکس، مشخصات، قیمت و موجودی قطعات مستقیم از Mouser دریافت شود.</p><div class="set-actions"><button class="primary grow" onclick="openMouserSettings()">🛒 تنظیمات Mouser</button></div></div>`;
+  return `<div class="set-card"><div class="card-head"><div class="set-ico">🛒</div><div><h3>اتصال Mouser</h3><div class="card-sub">فقط ادمین</div></div><span class="card-badge info">ادمین</span></div><p>کلید API سایت Mouser را اینجا تنظیم کنید تا عکس، مشخصات، قیمت و موجودی قطعات مستقیم از Mouser دریافت شود.</p><div class="set-actions"><button class="primary grow" onclick="openMouserSettings()">🛒 تنظیمات Mouser</button></div></div>`;
 }
 function openMouserSettings(){
   if(!(API_AUTH&&API_AUTH.isAdmin)){toast('این بخش فقط برای ادمین است','warn');return;}
@@ -18803,21 +18867,16 @@ function openMouserSettings(){
   _MODAL.dirty=false;
   let h='<div class="overlay" onclick="if(event.target===this)modalOutsideClick()"><div class="modal modal-wide" style="width:620px;max-width:96vw"><div class="modal-head">🛒 تنظیمات Mouser</div><div class="modal-body" style="gap:12px">';
   h+='<div class="bkp-sec"><div class="bkp-sec-t">🔑 کلید API</div><div class="bkp-sec-sub">کلید را از حساب Mouser خود بگیرید (بخش API در سایت Mouser). کلید فقط روی سرور ذخیره می‌شود و به مرورگرها فرستاده نمی‌شود. اتصال به Mouser به VPN نیاز دارد.</div>';
-  h+='<div class="bkp-row"><label for="mouser-key">کلید API</label><input id="mouser-key" type="password" dir="ltr" autocomplete="off" placeholder="'+esc(cfg.hasKey?('ذخیره شده: '+cfg.maskedKey+' — برای تغییر، کلید جدید را وارد کنید'):'کلید API را وارد کنید')+'"></div>';
+  h+='<div class="bkp-row"><label for="mouser-key">کلید API</label><input id="mouser-key" type="text" name="mouser-api-key" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc" placeholder="'+esc(cfg.hasKey?('ذخیره شده: '+cfg.maskedKey+' — برای تغییر، کلید جدید را وارد کنید'):'کلید API را وارد کنید')+'"></div>';
   if(cfg.lastTestAt)h+='<p class="bkp-hint">'+(cfg.lastTestOk?'✅ آخرین تست موفق بود':'❌ آخرین تست ناموفق بود')+' — '+esc(String(cfg.lastTestAt).slice(0,16).replace('T',' '))+(cfg.currencySeen?' — ارز حساب شما: '+esc(cfg.currencySeen):'')+'</p>';
   h+='<div id="mouser-test-result"></div></div>';
-  h+='<div class="bkp-sec"><div class="bkp-sec-t">💱 نرخ ارز (تومان)</div><div class="bkp-sec-sub">برای نمایش معادل تومانی قیمت Mouser. قیمت اصلی همیشه با ارز خودش (دلار یا یورو) نمایش داده می‌شود؛ نرخ را خودتان به‌روز نگه دارید.</div>';
-  h+='<div class="bkp-row"><label for="mouser-usd">هر دلار آمریکا</label><input id="mouser-usd" type="text" inputmode="numeric" dir="ltr" value="'+esc(cfg.usdRate||'')+'" placeholder="مثلاً 90000"><span>تومان</span></div>';
-  h+='<div class="bkp-row"><label for="mouser-eur">هر یورو</label><input id="mouser-eur" type="text" inputmode="numeric" dir="ltr" value="'+esc(cfg.eurRate||'')+'" placeholder="مثلاً 98000"><span>تومان</span></div></div>';
   h+='</div><div class="modal-foot"><button onclick="mouserTestKey()">🧪 تست اتصال و کلید</button><button class="primary" onclick="mouserSaveSettings()">💾 ذخیره تنظیمات</button><button onclick="closeModal()">بستن</button></div></div></div>';
   root.innerHTML=h;
   document.addEventListener('keydown',modalEsc);
 }
 function mouserSaveSettings(){
   const key=document.getElementById('mouser-key').value.trim();
-  const usd=document.getElementById('mouser-usd').value.trim();
-  const eur=document.getElementById('mouser-eur').value.trim();
-  const body={usdRate:usd?Number(usd.replace(/,/g,'')):0,eurRate:eur?Number(eur.replace(/,/g,'')):0};
+  const body={};
   if(key)body.apiKey=key;
   const r=apiJSON('POST','/api/mouser/config',body);
   if(r.status===200){toast('تنظیمات Mouser ذخیره شد','ok');openMouserSettings();}
@@ -18866,7 +18925,6 @@ async function openMouserPart(partId){
   }
 }
 function mouserPartHTML(p,d){
-  const rates=d.rates||{};
   let h='<div style="display:flex;gap:16px;flex-wrap:wrap">';
   if(d.imagePath)h+='<div style="flex:0 0 150px;text-align:center"><img src="'+esc(d.imagePath)+'" alt="تصویر قطعه در Mouser" style="width:150px;height:150px;object-fit:contain;border:1px solid var(--border);border-radius:12px;background:#fff" onerror="this.parentNode.style.display=\'none\'"><div class="bkp-hint">تصویر Mouser</div></div>';
   h+='<div style="flex:1;min-width:260px"><div style="font-size:17px;font-weight:800" dir="ltr">'+esc(d.manufacturerPartNumber||p.name)+'</div>';
@@ -18874,7 +18932,7 @@ function mouserPartHTML(p,d){
   if(d.description)h+='<p dir="ltr" style="text-align:left">'+esc(d.description)+'</p>';
   h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">';
   h+='<div class="card-meta" style="flex:1;min-width:150px"><div class="cm-row"><span>موجودی Mouser</span><b>'+(d.stock>0?('<span style="color:var(--green)">✓ '+faNum(d.stock)+'</span>'):'<span style="color:var(--red)">✗ ناموجود</span>')+'</b></div></div>';
-  if(d.price!=null)h+='<div class="card-meta" style="flex:1;min-width:150px"><div class="cm-row"><span>قیمت تکی</span><b dir="ltr">'+esc(mouserMoney(d.price,d.currency))+'</b></div>'+(mouserToman(d.price,d.currency,rates)?'<div class="cm-row"><span>معادل تومانی</span><b>'+esc(mouserToman(d.price,d.currency,rates))+'</b></div>':'')+'</div>';
+  if(d.price!=null)h+='<div class="card-meta" style="flex:1;min-width:150px"><div class="cm-row"><span>قیمت تکی</span><b dir="ltr">'+esc(mouserMoney(d.price,d.currency))+'</b></div>'+'</div>';
   h+='</div></div></div>';
   h+='<div class="bkp-sec"><div class="bkp-sec-t">📋 مشخصات</div><div class="card-meta">';
   const row=(l,v)=>{if(v!==''&&v!==null&&v!==undefined)h+=_stRow(l,String(v));};
@@ -18900,7 +18958,7 @@ function mouserPartHTML(p,d){
   if((d.priceBreaks||[]).length){
     h+='<div class="bkp-sec"><div class="bkp-sec-t">💲 قیمت پلکانی ('+esc(d.currency||'')+')</div><div class="card-meta">';
     d.priceBreaks.forEach(b=>{
-      h+='<div class="cm-row"><span>'+faNum(b.qty)+' عدد به بالا</span><b dir="ltr">'+esc(mouserMoney(b.price,b.currency))+'</b>'+(mouserToman(b.price,b.currency,rates)?'<span class="bkp-hint">'+esc(mouserToman(b.price,b.currency,rates))+'</span>':'')+'</div>';
+      h+='<div class="cm-row"><span>'+faNum(b.qty)+' عدد به بالا</span><b dir="ltr">'+esc(mouserMoney(b.price,b.currency))+'</b>'+'</div>';
     });
     h+='</div></div>';
   }
