@@ -1,6 +1,6 @@
 @echo off
 REM ==========================================================================
-REM Inventory Project 3.8.32 -- create the venv + install deps OFFLINE
+REM Inventory Project 3.8.33 -- create the venv + install deps OFFLINE
 REM Run by the Inno Setup installer ([Run], after the bundled Python step)
 REM and usable by hand:  setup_venv.bat [install-root] [--online]
 REM (no argument = the project root, two levels above this file)
