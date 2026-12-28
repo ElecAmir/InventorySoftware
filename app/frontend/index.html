@@ -2334,7 +2334,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.32</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.33</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -10315,11 +10315,6 @@ function pbsInheritedOrders(prjId){
   });
   return out;
 }
-function orderProjectOptions(selectedId){
-  return (state.projects||[]).slice().sort(function(a,b){return String(pbsProjectPath(a.id)).localeCompare(String(pbsProjectPath(b.id)),'fa',{numeric:true});}).map(function(pr){
-    return '<option value="'+pr.id+'"'+(pr.id===selectedId?' selected':'')+'>'+esc(pbsProjectPath(pr.id))+'</option>';
-  }).join('');
-}
 function pbsCountSubProjects(prjId){var seen={};var n=0;var stack=[prjId];seen[prjId]=1;while(stack.length){var cur=stack.pop();pbsDiagramChildren(cur).forEach(function(c){if(!seen[c.id]){seen[c.id]=1;n++;stack.push(c.id);}});}return n;}
 /* v67 — PBS zoom/pan + home button (ONE helper, both diagrams) and hover
    tooltips on the project-page diagram. The scroll container (.pbs-scroll)
@@ -14184,7 +14179,7 @@ function newOrderModal(prjId){
      sub-projects) by its full PBS path, so same-named projects are
      distinguishable. The BOM check runs against the picked project. */
   openModal('سفارش جدید',[
-    {key:'project',req:true,label:'پروژه',type:'select',options:orderProjectOptions(prjId),value:prjId},
+    projectPickField('project','پروژه',prjId,{req:true,noneLabel:null}),
     {key:'code',req:true,label:'کد تولید (باید یکتا باشد، مثل BATCH-1405-01)',type:'prodcode',value:''},
     {key:'qty',req:true,label:'تعداد تولید',type:'number',value:RPT.qty,min:1},
     {key:'customer',label:'مشتری (اختیاری)',type:'text',value:''},
@@ -16329,7 +16324,7 @@ function openAddPart(prefill){
     {key:'unit',section:'main',label:'واحد',type:'text',value:pre.unit||'عدد',sug:'unit',hint:'مثلاً عدد، بسته، گرم'},
     {key:'locationId',section:'place',label:'گروه (درخت)',type:'treepick',value:(ui.current&&ui.current!=='__all'&&ui.current!=='__none'?ui.current:null),items:locationPickItems(),noneLabel:'— بدون گروه —',searchPh:'جستجوی گروه…'},
     {key:'palletId',section:'place',req:true,label:'پالت (محل فیزیکی)',type:'treepick',value:inPallet,items:palletPickItems(),noneLabel:'— بدون پالت —',searchPh:'جستجوی پالت…',flat:true},
-    {key:'projectRef',section:'place',label:'پروژه مرتبط (اختیاری)',type:'treepick',value:'',items:projectRefPickItems(),noneLabel:'— بدون پروژه —',searchPh:'جستجوی پروژه یا گروه…'},
+    {key:'projectRef',section:'place',label:'پروژه مرتبط (اختیاری)',type:'treepick',value:'',items:projectRefPickItems(),noneLabel:'— بدون پروژه —',collapsed:true,bluePath:true,searchPh:'جستجوی پروژه یا گروه…'},
     {key:'lowOn',section:'stock',full:true,label:'هشدار حداقل موجودی فعال باشد',type:'check',value:false},
     {key:'qty',section:'stock',req:true,label:'تعداد اولیه',type:'number',value:(pre.qty&&pre.qty>0?pre.qty:1),min:1},
     {key:'lowMin',section:'stock',enabledIf:'lowOn',label:'حد هشدار',type:'number',value:'',min:0,hint:'با رسیدن موجودی قابل دسترس به این عدد، هشدار داده می‌شود.'},
@@ -16719,7 +16714,7 @@ function openEditPart(id){
     {key:'unit',section:'main',label:'واحد',type:'text',value:p.unit||'عدد',sug:'unit',hint:'مثلاً عدد، بسته، گرم'},
     {key:'locationId',section:'place',label:'گروه (درخت)',type:'treepick',value:p.locationId,items:locationPickItems(),noneLabel:'— بدون گروه —',searchPh:'جستجوی گروه…'},
     {key:'palletId',section:'place',label:'پالت (محل فیزیکی)',type:'treepick',value:p.palletId,items:palletPickItems(),noneLabel:'— بدون پالت —',searchPh:'جستجوی پالت…',flat:true},
-    {key:'projectRef',section:'place',label:'پروژه مرتبط (اختیاری)',type:'treepick',value:(p.projectRef||''),items:projectRefPickItems(),noneLabel:'— بدون پروژه —',searchPh:'جستجوی پروژه یا گروه…'},
+    {key:'projectRef',section:'place',label:'پروژه مرتبط (اختیاری)',type:'treepick',value:(p.projectRef||''),items:projectRefPickItems(),noneLabel:'— بدون پروژه —',collapsed:true,bluePath:true,searchPh:'جستجوی پروژه یا گروه…'},
     {key:'lowOn',section:'stock',full:true,label:'هشدار حداقل موجودی فعال باشد',type:'check',value:lowMinOf(p)!=null},
     {key:'qty',section:'stock',label:'تعداد',type:'number',value:p.qty,min:0},
     {key:'lowMin',section:'stock',enabledIf:'lowOn',label:'حد هشدار',type:'number',value:lowMinOf(p)!=null?lowMinOf(p):'',min:0,hint:'با رسیدن موجودی قابل دسترس به این عدد، هشدار داده می‌شود.'},
@@ -16989,12 +16984,9 @@ function openStockOut(id){
   if(!ui.editMode||!permStockIO()){toast('دسترسی ورود و خروجی قطعه ندارید','err');return;}
   const p=state.parts.find(x=>x.id===id);if(!p)return;
   const todayIso=serverTodayIso();
-  const projOpts='<option value="__none__">— انتخاب پروژه —</option><option value="">بدون پروژه‌ی هدف</option>'+(state.projects||[]).slice().sort(faCmp).map(function(pr){
-    return '<option value="'+esc(pr.name)+'">'+esc(pr.name)+' — '+esc(prjGroupPath(pr.groupId)||'بدون گروه')+'</option>';
-  }).join('');
   const fields=[
     {key:'qty',req:true,label:'تعداد خروجی',type:'number',value:1,min:1},
-    {key:'project',label:'نام پروژه / دلیل مصرف — با زدن این فیلد، فهرست پروژه‌ها باز می‌شود',type:'select',value:'__none__',options:projOpts},
+    projectPickField('project','نام پروژه / دلیل مصرف','__none__',{valueMode:'name',placeholderLabel:'— انتخاب پروژه —'}),
     {key:'exitDate',label:'تاریخ خروج (شمسی)',type:'jalalidate',maxToday:true,value:todayIso},
     {key:'note',label:'یادداشت',type:'textarea',value:''}
   ];
@@ -17126,7 +17118,7 @@ function tpickInit(key,items,opts){
      collapsed: start with all tree nodes closed (stock-code picker);
      leafOnly: parent/category rows toggle expand instead of selecting;
      searchCap: in search mode render flat results capped at N rows. */
-  var st=TPICK[key]={key:key,items:items||[],noneLabel:(opts.noneLabel!==undefined?opts.noneLabel:'— بدون انتخاب —'),onSelect:opts.onSelect||null,flat:!!opts.flat,searchable:opts.searchable!==false,collapsed:!!opts.collapsed,leafOnly:!!opts.leafOnly,searchCap:opts.searchCap||0,bluePath:!!opts.bluePath,curPath:[],expanded:{},value:hid?hid.value:'',hidId:hidId,blocked:opts.blocked||null,blockedLabel:opts.blockedLabel||'جزو BOM این زیرشاخه — قابل انتخاب نیست',blockedMsg:opts.blockedMsg||'این قطعه جزو BOM این زیرشاخه است و نمی‌تواند کد انبار خود آن باشد',onBlocked:opts.onBlocked||null};
+  var st=TPICK[key]={key:key,items:items||[],noneLabel:(opts.noneLabel!==undefined?opts.noneLabel:'— بدون انتخاب —'),onSelect:opts.onSelect||null,flat:!!opts.flat,searchable:opts.searchable!==false,collapsed:!!opts.collapsed,leafOnly:!!opts.leafOnly,searchCap:opts.searchCap||0,bluePath:!!opts.bluePath,curPath:[],expanded:{},value:hid?hid.value:'',hidId:hidId,blocked:opts.blocked||null,blockedLabel:opts.blockedLabel||'جزو BOM این زیرشاخه — قابل انتخاب نیست',placeholderLabel:opts.placeholderLabel||'',blockedMsg:opts.blockedMsg||'این قطعه جزو BOM این زیرشاخه است و نمی‌تواند کد انبار خود آن باشد',onBlocked:opts.onBlocked||null};
   if(!st.collapsed)(function walk(list){list.forEach(function(it){if(it.kids&&it.kids.length){st.expanded[String(it.v==null?('sec:'+it.sec):it.v)]=true;walk(it.kids);}});})(st.items);
   /* v69 bluePath: a picker opened with a value already set (e.g. the
      sub-branch edit modal's linked stock part) lights the path to it and
@@ -17375,7 +17367,8 @@ function tpickUpdateButton(key){
   var cntEl=document.getElementById('tpick-count-'+key);
   if(!valEl)return;
   var label=st.noneLabel,count=null;
-  if(String(st.value)!==''){
+  if(String(st.value)==='__none__'&&st.placeholderLabel){label=st.placeholderLabel;}
+  else if(String(st.value)!==''){
     var it=tpickFind(st.items,st.value);
     if(it){label=it.l;count=(it.c!==undefined&&it.c!==null)?it.c:null;}
     else label=String(st.value);
@@ -17557,10 +17550,47 @@ function prjGroupPickItems(){
   // A sub-group whose parent was deleted is still a real, selectable group.
   return groups.filter(g=>!g.parentId||!groups.some(x=>x.id===g.parentId)).map(r=>walk(r.id)).filter(Boolean);
 }
+/* v3.8.33 — ONE project picker everywhere a project list drops down
+   (stock-out, deduct/supply request, request edit, new production
+   order, part's linked project): the PBS project tree, collapsed by
+   default, arrow expands one level at a time — exactly like the
+   floating glass panel's projects tab (v3.8.25). No more flat
+   'root / branch / leaf' slash paths. Row click selects (any project
+   is a valid target); the arrow only expands/collapses. Search still
+   finds deep branches. valueMode: 'id' (default), 'name' (stock-out
+   stores the project name, as before), 'ref' ('prj:<id>'). */
+function projectPickItems(valueMode){
+  var seen={};
+  function walk(pr){
+    if(!pr||seen[pr.id])return null;
+    seen[pr.id]=1;
+    var kids=pbsTreeChildren(pr.id).map(walk).filter(Boolean);
+    var v=valueMode==='name'?pr.name:(valueMode==='ref'?'prj:'+pr.id:pr.id);
+    return {v:v,l:pr.name,c:prjItemsOf(pr.id).length,kids:kids};
+  }
+  var roots=(state.projects||[]).filter(function(pr){
+    if(!pr.pbsParent)return true;
+    var pid=pbsDiagramParentId(pr);
+    return !pid||!prjById(pid);
+  }).slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'fa',{numeric:true});});
+  var out=roots.map(walk).filter(Boolean);
+  /* A project caught in a parent cycle is in no root's subtree; never
+     hide it from the picker. */
+  (state.projects||[]).forEach(function(pr){if(!seen[pr.id]){var it=walk(pr);if(it)out.push(it);}});
+  return out;
+}
+function projectPickField(key,label,value,opts){
+  opts=opts||{};
+  return {key:key,label:label,req:!!opts.req,type:'treepick',value:value,
+    items:projectPickItems(opts.valueMode),
+    noneLabel:(opts.noneLabel!==undefined?opts.noneLabel:'بدون پروژه‌ی هدف'),
+    placeholderLabel:opts.placeholderLabel||'',
+    collapsed:true,bluePath:true,searchPh:'جستجوی پروژه…'};
+}
 function projectRefPickItems(){
   var out=[];
-  var prjs=(state.projects||[]).slice().sort(faCmp);
-  if(prjs.length)out.push({sec:'پروژه‌ها (دارای BOM)',kids:prjs.map(pr=>({v:'prj:'+pr.id,l:pr.name}))});
+  var prjs=(state.projects||[]);
+  if(prjs.length)out.push({sec:'پروژه‌ها (دارای BOM)',kids:projectPickItems('ref')});
   var groups=(state.prjGroups||[]);
   if(groups.length){
     var grp=prjGroupPickItems();
@@ -17664,7 +17694,7 @@ function openModal(title,fields,onSubmit,submitLabel,wide,opts){
     el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName!=='TEXTAREA'){e.preventDefault();ok.click();}});
   });
   document.addEventListener('keydown',modalEsc);
-  const first=root.querySelector('input,textarea,select');if(first)setTimeout(()=>first.focus({preventScroll:true}),60);
+  const first=root.querySelector('input:not([type="hidden"]):not([id^="tpick-search-"]),textarea,select');if(first)setTimeout(()=>first.focus({preventScroll:true}),60);
 }
 function customModalGuard(fieldsSel){
   _MODAL.dirty=false;
@@ -20161,12 +20191,9 @@ function reqPending(){return REQ.rows.filter(function(r){return r.status==='pend
 function openDeductRequest(id){
   if(API_AUTH&&API_AUTH.isAdmin){toast('ادمین مستقیم کسر می‌کند — نیازی به ثبت درخواست نیست','warn');return;}
   var p=(state.parts||[]).find(function(x){return x.id===id;});if(!p)return;
-  var opts='<option value="__none__">— انتخاب پروژه —</option><option value="">بدون پروژه‌ی هدف</option>'+(state.projects||[]).slice().sort(faCmp).map(function(pr){
-    return '<option value="'+pr.id+'">'+esc(pr.name)+' — '+esc(prjGroupPath(pr.groupId)||'بدون گروه')+'</option>';
-  }).join('');
   openModal('درخواست کسر قطعه — '+p.name,[
     {key:'qty',label:'تعداد',type:'number',value:1,min:1},
-    {key:'project',label:'پروژه‌ی هدف — با زدن این فیلد، فهرست پروژه‌ها باز می‌شود',type:'select',value:'__none__',options:opts},
+    projectPickField('project','پروژه‌ی هدف','__none__',{placeholderLabel:'— انتخاب پروژه —'}),
     {key:'note',label:'یادداشت (اختیاری)',type:'textarea',value:''}
   ],function(v){
     var q=parseInt(v.qty,10);
@@ -20192,12 +20219,9 @@ function openSupplyRequest(id){
   if(API_AUTH&&permStockIO()){toast('ثبت درخواست تامین فقط برای کاربرانی است که دسترسی ورود و خروجی قطعه ندارند','warn');return;}
   var p=(state.parts||[]).find(function(x){return x.id===id;});if(!p)return;
   if(availableOf(p)>0){toast('این قطعه موجود است — درخواست تامین فقط برای قطعه‌های تمام‌شده است','err');return;}
-  var opts='<option value="__none__">— انتخاب پروژه —</option><option value="">بدون پروژه‌ی هدف</option>'+(state.projects||[]).slice().sort(faCmp).map(function(pr){
-    return '<option value="'+pr.id+'">'+esc(pr.name)+' — '+esc(prjGroupPath(pr.groupId)||'بدون گروه')+'</option>';
-  }).join('');
   openModal('درخواست تامین قطعه — '+p.name,[
     {key:'qty',req:true,label:'تعداد',type:'number',value:1,min:1},
-    {key:'project',req:true,label:'پروژه‌ی هدف — با زدن این فیلد، فهرست پروژه‌ها باز می‌شود',type:'select',value:'__none__',options:opts},
+    projectPickField('project','پروژه‌ی هدف','__none__',{req:true,placeholderLabel:'— انتخاب پروژه —'}),
     {key:'note',label:'یادداشت (اختیاری)',type:'textarea',value:''}
   ],function(v){
     var q=parseInt(v.qty,10);
@@ -23271,14 +23295,11 @@ function myReqEdit(id){
   var r=(MYREQ.rows||[]).find(function(x){return String(x.id)===String(id);});
   if(!r||(r.status!=='pending'&&r.status!=='awaiting_approval')){toast('فقط درخواست در انتظار تأیید قابل ویرایش است','err');return;}
   if(permCanEdit()&&(!ui.editMode||!editToken)){toast('برای ویرایش درخواست با حساب دارای دسترسی ویرایش، ابتدا وارد حالت ویرایش شوید','warn');return;}
-  var opts='<option value="">بدون پروژه‌ی هدف</option>'+(state.projects||[]).slice().sort(faCmp).map(function(pr){
-    return '<option value="'+pr.id+'"'+(String(pr.id)===String(r.projectId)?' selected':'')+'>'+esc(pr.name)+' — '+esc(prjGroupPath(pr.groupId)||'بدون گروه')+'</option>';
-  }).join('');
   reqBeginSub('my');
   MYREQ.editing=true;
   openModal('ویرایش درخواست '+(r.kind==='supply'?'تامین':'کسر')+' — '+r.partName,[
     {key:'qty',label:'تعداد',type:'number',value:r.qty,min:1},
-    {key:'project',label:'پروژه‌ی هدف — با زدن این فیلد، فهرست پروژه‌ها باز می‌شود',type:'select',value:(r.projectId||''),options:opts},
+    projectPickField('project','پروژه‌ی هدف',(r.projectId||''),{}),
     {key:'note',label:'یادداشت (اختیاری)',type:'textarea',value:(r.note||'')}
   ],function(v){
     var q=parseInt(v.qty,10);
@@ -24142,7 +24163,10 @@ function updCheck(){
   if(!updAdmin())return;
   var op=++UPD.op;
   updSetBusy(true);
-  updSetFlow(updFlowHtml('busy','🔍 در حال بررسی آپدیت…','<span class="upd-stage">در حال ارتباط با گیتهاب و خواندن آخرین نسخهٔ منتشرشده…</span>'));
+  /* v3.8.33 — same small explanatory pop-up as the clock/date save
+     (save-load veil: ring, rotating stage messages, bar, dots), so
+     identical capabilities look alike across the app. */
+  setUpdSaveLoading('show',{title:'در حال بررسی آپدیت…',icon:'🚀',msgs:['در حال ارتباط با گیتهاب…','در حال خواندن آخرین نسخهٔ منتشرشده…','در حال مقایسه با نسخهٔ فعلی…']});
   setTimeout(function(){
     if(op!==UPD.op||!document.querySelector('#modal-root .modal'))return;
     var cfg=updConfigFromForm(),r;
@@ -24150,6 +24174,7 @@ function updCheck(){
       var sr=apiJSON('PUT','/api/update/config',cfg);
       if(sr.status!==200){
         var bad='ذخیرهٔ تنظیمات قبل از بررسی ممکن نشد: '+((sr.body&&sr.body.detail)||('خطا '+sr.status));
+        setUpdSaveLoading('hide');
         updSetBusy(false);
         updSetFlow(updFlowHtml('err','⚠️ بررسی متوقف شد',esc(bad)+' <button onclick="updCheck()">↻ تلاش دوباره</button>'));
         toast(bad,'err');return;
@@ -24166,9 +24191,15 @@ function updCheck(){
     else{msg='هم‌اکنون به‌روز است';kind='ok';}
     if(r.body)updApplyStatus(r.body);
     updFetchHistory();renderSettings();updRenderBadge();
-    if(op!==UPD.op)return;
-    updOpen();
-    if(kind==='err')updSetFlow(updFlowHtml('err','⚠️ بررسی ناموفق بود',esc(msg)+' <button onclick="updCheck()">↻ تلاش دوباره</button>'));
+    if(op!==UPD.op){setUpdSaveLoading('hide');return;}
+    if(kind==='err'){
+      setUpdSaveLoading('hide');
+      updOpen();
+      updSetFlow(updFlowHtml('err','⚠️ بررسی ناموفق بود',esc(msg)+' <button onclick="updCheck()">↻ تلاش دوباره</button>'));
+      toast(msg,kind);return;
+    }
+    setUpdSaveLoading('result',{title:'بررسی انجام شد',sub:msg});
+    setTimeout(function(){if(op===UPD.op)updOpen();},900);
     toast(msg,kind);
   },50);
 }
@@ -24176,16 +24207,15 @@ function updPrepare(){
   if(!updAdmin())return;
   var op=++UPD.op;
   updSetBusy(true);
-  updSetFlow(updFlowHtml('busy','⬇ در حال دانلود آپدیت…',
-    '<div class="upd-stage">مرحلهٔ ۱ از ۳: <b>دانلود فایل آپدیت از گیتهاب</b></div>'
-    +'<div class="upd-stage">مرحلهٔ ۲ از ۳: بررسی امضای SHA-256 فایل</div>'
-    +'<div class="upd-stage">مرحلهٔ ۳ از ۳: ساختن اسکریپت نصب و دانلود خودکار آن</div>'));
+  /* v3.8.33 — clock-style pop-up, stages as rotating messages. */
+  setUpdSaveLoading('show',{title:'در حال دانلود آپدیت…',icon:'⬇️',msgs:['مرحلهٔ ۱ از ۳: دانلود فایل آپدیت از گیتهاب…','مرحلهٔ ۲ از ۳: بررسی امضای SHA-256 فایل…','مرحلهٔ ۳ از ۳: ساختن اسکریپت نصب…']});
   setTimeout(function(){
     if(op!==UPD.op||!document.querySelector('#modal-root .modal'))return;
     var r=apiJSON('POST','/api/update/prepare');
-    if(op!==UPD.op)return;
+    if(op!==UPD.op){setUpdSaveLoading('hide');return;}
     if(r.status!==200){
       var msg='دانلود و آماده‌سازی ممکن نشد: '+((r.body&&r.body.detail)||('خطا '+r.status));
+      setUpdSaveLoading('hide');
       updSetBusy(false);
       updSetFlow(updFlowHtml('err','⚠️ آماده‌سازی ناموفق بود',esc(msg)+'<br><button class="primary" onclick="updPrepare()">↻ تلاش دوباره</button>'));
       toast(msg,'err');return;
@@ -24193,11 +24223,15 @@ function updPrepare(){
     UPD.status=updFetchStatusNow();updFetchHistory();renderSettings();updRenderBadge();
     /* One click does everything: the install .bat downloads itself. */
     updDownloadScript();
+    setUpdSaveLoading('result',{title:'آپدیت آمادهٔ نصب است',sub:'فایل دانلود شد، امضایش بررسی شد و اسکریپت نصب دانلود شد.'});
+    setTimeout(function(){
+    if(op!==UPD.op)return;
     updOpen();
     updSetFlow(updFlowHtml('ready','✅ آپدیت آمادهٔ نصب است',
       'فایل آپدیت دانلود شد، امضایش بررسی شد و اسکریپت نصب (<b dir="ltr">'+esc((UPD.status&&UPD.status.preparedFile)||'install.bat')+'</b>) به‌صورت خودکار دانلود شد.'
       +'<ol class="upd-ready-ol"><li>پنجرهٔ سرور را ببندید.</li><li>اسکریپت دانلودشده را اجرا کنید؛ اول از دیتابیس پشتیبان کامل می‌گیرد.</li><li>بعد از پایان نصب، سرور را با server.bat دوباره اجرا کنید.</li></ol>'
       +'اطلاعات انبار، عکس‌ها و تنظیمات سرور دست‌نخورده می‌مانند. اگر دانلود اسکریپت شروع نشد، از دکمهٔ «دانلود دوبارهٔ اسکریپت» پایین پنجره استفاده کنید.'));
+    },900);
     toast('آپدیت دانلود و اسکریپت نصب آماده شد','ok');
   },50);
 }
@@ -24304,6 +24338,9 @@ function updSetBusy(busy){
 
 function updOpen(){
   if(!updAdmin())return;
+  /* modalMount reuses the modal element, so a finished check/download
+     veil would survive the re-render — clear it here. */
+  setUpdSaveLoading('hide');
   UPD.op++;
   var st=updFetchStatusNow()||{};
   var rows=updFetchHistory();
