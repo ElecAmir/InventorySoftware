@@ -513,7 +513,7 @@ class BackupState(Base):
 
 
 class MouserConfig(Base):
-    """Mouser Search API key + user exchange rates (one row, id=1).
+    """Mouser Search API key (one row, id=1).
 
     The key lives server-side only: the admin UI sees a masked form,
     and part lookups run from the server so the key never reaches a
@@ -7152,6 +7152,49 @@ def list_purchase_orders(status: str = "", limit: int = 500, offset: int = 0,
     return out
 
 
+
+@app.get("/api/parts/{part_id}/purchase-history")
+def part_purchase_history(part_id: str, limit: int = 200, offset: int = 0,
+                          db: Session = Depends(get_db),
+                          user: AuthUser = Depends(require_session)):
+    """Purchases of one part for «تاریخچه‌ی قطعه» (v3.8.32).
+
+    Purchase-order rows for this part, newest first. Price and the
+    purchase link are admin-only data (the purchase section itself is
+    admin-only); other signed-in users see vendor/date/qty/status.
+    Stock-in warehouse events are merged client-side from /api/logs.
+    """
+    limit = max(1, min(int(limit or 200), 500))
+    offset = max(0, int(offset or 0))
+    query = db.query(PurchaseOrder).filter(
+        PurchaseOrder.part_id == part_id)
+    total = query.count()
+    rows = (query.order_by(PurchaseOrder.id.desc())
+            .offset(offset).limit(limit).all())
+    out = []
+    for po in rows:
+        row = {
+            "id": po.id, "status": po.status, "supplier": po.supplier or "",
+            "qtyOrdered": po.qty_ordered, "qtyReceived": po.qty_received,
+            "unit": po.unit or "", "orderDate": po.order_date or "",
+            "orderCode": po.order_code or "",
+            "orderedBy": po.ordered_by or "",
+            "orderedAt": po.ordered_at.isoformat() + "Z"
+            if po.ordered_at else "",
+            "completedBy": po.completed_by or "",
+            "completedAt": po.completed_at.isoformat() + "Z"
+            if po.completed_at else "",
+            "canceledBy": po.canceled_by or "",
+            "projectName": po.project_name or "",
+            "requester": po.requester or "",
+        }
+        if user.is_admin:
+            row["price"] = po.price
+            row["link"] = po.link or ""
+        out.append(row)
+    return {"rows": out, "total": total, "isAdmin": bool(user.is_admin)}
+
+
 @app.get("/api/purchase-orders/{po_id}")
 def get_purchase_order(po_id: int, db: Session = Depends(get_db),
                        user: AuthUser = Depends(require_admin)):
@@ -9817,7 +9860,8 @@ def _log_haystack(row: dict) -> str:
               row.get("source"), row.get("supplier"), row.get("project"),
               row.get("note"), row.get("user"), row.get("details"),
               row.get("changes"), row.get("eventStatus"),
-              row.get("purchaseOrderCode"), row.get("buyDate"),
+              row.get("purchaseOrderCode"), row.get("purchaseLink"),
+              row.get("buyDate"),
               row.get("exitDate"))
     parts = []
     for value in fields:
@@ -9978,7 +10022,8 @@ def _log_detail_text(row: dict) -> str:
     joined = " ".join(parts)
     for label, key in (("منبع", "source"), ("تامین‌کننده", "supplier"),
                        ("پروژه", "project"),
-                       ("کد سفارش خرید", "purchaseOrderCode")):
+                       ("کد سفارش خرید", "purchaseOrderCode"),
+                       ("لینک خرید", "purchaseLink")):
         value = str(row.get(key) or "").strip()
         if value and value not in joined:
             add(f"{label}: {value}")
@@ -16301,8 +16346,6 @@ def _mouser_config_view(cfg: MouserConfig) -> dict:
     return {
         "hasKey": bool((cfg.api_key or "").strip()),
         "maskedKey": _mouser_masked(cfg.api_key),
-        "usdRate": cfg.usd_rate or 0,
-        "eurRate": cfg.eur_rate or 0,
         "currencySeen": cfg.currency_seen or "",
         "lastTestOk": bool(cfg.last_test_ok),
         "lastTestAt": cfg.last_test_at.isoformat() + "Z"
@@ -16505,19 +16548,6 @@ def mouser_config_save(payload: dict, db: Session = Depends(get_db),
         key = str(payload.get("apiKey") or "").strip()
         if key:
             cfg.api_key = key
-    for field, attr in (("usdRate", "usd_rate"), ("eurRate", "eur_rate")):
-        if field in payload:
-            try:
-                value = float(str(payload.get(field) or 0)
-                              .replace(",", ""))
-            except ValueError:
-                raise HTTPException(status_code=400,
-                                    detail="نرخ ارز باید عدد باشد")
-            if value < 0 or value != value or value in (
-                    float("inf"), float("-inf")):
-                raise HTTPException(status_code=400,
-                                    detail="نرخ ارز معتبر نیست")
-            setattr(cfg, attr, value)
     cfg.updated_at = datetime.utcnow()
     db.commit()
     return _mouser_config_view(cfg)
@@ -16615,7 +16645,6 @@ def mouser_part(payload: dict, db: Session = Depends(get_db),
         raise HTTPException(status_code=404,
                             detail="این قطعه در Mouser پیدا نشد")
     out = _mouser_normalize(picked)
-    out["rates"] = {"USD": cfg.usd_rate or 0, "EUR": cfg.eur_rate or 0}
     out["fetchedAt"] = server_now().isoformat()
     if out.get("currency") and out["currency"] != cfg.currency_seen:
         cfg.currency_seen = out["currency"]
@@ -16671,9 +16700,7 @@ def mouser_batch(payload: dict, db: Session = Depends(get_db),
                 info = _mouser_normalize(picked)
                 info["fetchedAt"] = server_now().isoformat()
                 results[item["id"]] = info
-    return {"results": results,
-            "rates": {"USD": cfg.usd_rate or 0,
-                      "EUR": cfg.eur_rate or 0}}
+    return {"results": results}
 
 
 _MOUSER_BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
