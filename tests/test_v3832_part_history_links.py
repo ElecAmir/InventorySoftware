@@ -17,8 +17,10 @@ def test_stock_in_purchase_link_optional_and_logged():
 def test_stock_out_project_dropdown():
     seg = INDEX[INDEX.index("function openStockOut"):]
     seg = seg[:seg.index("function askDeletePart")]
-    assert "type:'select'" in seg
-    assert "بدون پروژه‌ی هدف" in seg
+    # v3.8.33: shared collapsed PBS project-tree picker (was a flat select);
+    # «بدون پروژه‌ی هدف» is the picker's none row in projectPickField
+    assert "projectPickField('project','نام پروژه / دلیل مصرف'" in seg
+    assert "valueMode:'name'" in seg
     assert "sug:'project'" not in seg
 
 
