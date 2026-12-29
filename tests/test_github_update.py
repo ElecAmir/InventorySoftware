@@ -320,7 +320,13 @@ def test_unchanged_release_is_answered_from_the_stored_result(client, _session,
         return main._NOT_MODIFIED
 
     monkeypatch.setattr(main, "_http_get", not_modified)
-    second = client.post("/api/update/check?force=1", auth=ADMIN, headers=_session).json()
+    # v3.8.34: the ETag shortcut belongs to the auto-check; a forced
+    # manual check reads the current release unconditionally so a
+    # skipped version cannot pin the updater. Expire the cache window
+    # and let the non-forced check ask GitHub conditionally.
+    with main._UPDATE_CACHE_LOCK:
+        main._UPDATE_CACHE[REPO.lower()]["at"] = 0
+    second = client.post("/api/update/check?force=0", auth=ADMIN, headers=_session).json()
     assert second["lastStatus"] == "available" and second["latestVersion"] == "56.0.0"
     assert second["lastCheckAt"] and second["lastError"] == ""
     assert seen and seen[0].get("If-None-Match") == '"release-v56"'
