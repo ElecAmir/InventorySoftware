@@ -531,6 +531,23 @@ class MouserConfig(Base):
     updated_at = Column(DateTime, nullable=True)
 
 
+class MouserDailyCache(Base):
+    """Shared Mouser price/stock/specs cache for ONE Tehran day (v3.8.35).
+
+    Whoever fetches first (admin or preview user) stores the confirmed
+    exact-match result here; every other user that day reads it instead
+    of spending another API call. Rows from previous Tehran days are
+    deleted on startup and lazily on the first Mouser request of a new
+    day, so the table never grows beyond one day of viewed parts.
+    """
+    __tablename__ = "mouser_daily_cache"
+    cache_key = Column(String, primary_key=True)
+    tehran_date = Column(String, nullable=False, index=True)
+    payload_json = Column(String, nullable=False, default="{}")
+    fetched_at = Column(String, nullable=False, default="")
+    fetched_by = Column(String, nullable=False, default="")
+
+
 class BackupConfig(Base):
     """Automatic backup settings — one row (id=1), admin-only writes.
 
@@ -961,6 +978,22 @@ def migrate_database():
     with engine.begin() as connection:
         connection.exec_driver_sql("BEGIN IMMEDIATE")
         Base.metadata.create_all(bind=connection)
+        # v3.8.35: shared daily Mouser cache (see MouserDailyCache).
+        connection.exec_driver_sql(
+            "CREATE TABLE IF NOT EXISTS mouser_daily_cache ("
+            "cache_key VARCHAR PRIMARY KEY, "
+            "tehran_date VARCHAR NOT NULL, "
+            "payload_json VARCHAR NOT NULL DEFAULT '{}', "
+            "fetched_at VARCHAR NOT NULL DEFAULT '', "
+            "fetched_by VARCHAR NOT NULL DEFAULT '')")
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_mouser_daily_cache_date "
+            "ON mouser_daily_cache(tehran_date)")
+        # Startup cleanup: yesterday's Mouser rows never survive a restart.
+        _tehran_today = (server_now() + TEHRAN_OFFSET).date().isoformat()
+        connection.exec_driver_sql(
+            "DELETE FROM mouser_daily_cache WHERE tehran_date != ?",
+            (_tehran_today,))
         # v71: part images live in their own table (bytes must never enter
         # app_state). create_all above already creates it for a fresh DB;
         # the explicit DDL below is belt-and-braces for a live DB whose
@@ -16609,29 +16642,103 @@ def mouser_test(payload: dict = None, db: Session = Depends(get_db),
 
 
 _MOUSER_RATE = {}
+_MOUSER_CALL_TIMES = []
+import threading as _mouser_threading
+_MOUSER_FETCH_LOCK = _mouser_threading.Lock()
 
 
-def _mouser_editor_gate(db, username, limit):
-    """Mouser lookups spend the account's API quota: editors only,
-    rate-limited per user (audit A16)."""
-    if db is None or not username:
-        return  # direct internal call; HTTP layer always passes both
-    fresh = db.query(User).filter(User.username == username).first()
-    if not fresh or not (fresh.is_admin
-                         or not _user_permissions(fresh).get("read_only")):
-        raise HTTPException(
-            status_code=403,
-            detail="استعلام Mouser نیازمند دسترسی ویرایش است")
+def _mouser_rate_gate(username, limit):
+    """Any logged-in user may spend Mouser quota (v3.8.35, his decision:
+    preview users included) — the daily cache, not a role gate, is what
+    protects the quota. Per-user rate limit still applies. Config/test
+    stay admin-only and saving an image stays warehouse_full."""
+    if not username:
+        return  # direct internal call; HTTP layer always passes a user
     import time as _time
     now = _time.monotonic()
-    hits = [t for t in _MOUSER_RATE.get(username, [])
-            if now - t < 60]
+    hits = [t for t in _MOUSER_RATE.get(username, []) if now - t < 60]
     if len(hits) >= limit:
         raise HTTPException(
             status_code=429,
             detail="استعلام‌های Mouser بیش از حد سریع است؛ یک دقیقه صبر کنید")
     hits.append(now)
     _MOUSER_RATE[username] = hits
+
+
+def _mouser_pace():
+    """Stay under Mouser's 30 calls/minute across ALL users: wait for
+    the oldest call in the window to age out instead of earning a 429."""
+    import time as _time
+    while True:
+        now = _time.monotonic()
+        _MOUSER_CALL_TIMES[:] = [t for t in _MOUSER_CALL_TIMES
+                                 if now - t < 60]
+        if len(_MOUSER_CALL_TIMES) < 30:
+            _MOUSER_CALL_TIMES.append(now)
+            return
+        _time.sleep(max(0.05, 60 - (now - _MOUSER_CALL_TIMES[0])))
+
+
+def _mouser_tehran_date() -> str:
+    return (server_now() + TEHRAN_OFFSET).date().isoformat()
+
+
+def _mouser_cache_key(url, mpn, manufacturer) -> str:
+    """Identity key: saved-link identity wins, else MPN+manufacturer.
+    Keyed to the identity that produced the match, so changing a part's
+    MPN/manufacturer/link can never inherit another part's cached data."""
+    link_mfr, link_mpn = _mouser_parse_link(url or "")
+    if link_mpn:
+        mpn, manufacturer = link_mpn, link_mfr
+    def _skel(v):
+        return "".join(ch for ch in (v or "").lower() if ch.isalnum())
+    return _skel(mpn) + "|" + _skel(manufacturer)
+
+
+def _mouser_cache_cleanup(db) -> int:
+    """Delete previous Tehran days' rows (lazy day-rollover cleanup)."""
+    today = _mouser_tehran_date()
+    n = (db.query(MouserDailyCache)
+         .filter(MouserDailyCache.tehran_date != today)
+         .delete(synchronize_session=False))
+    if n:
+        db.commit()
+    return n
+
+
+def _mouser_cache_get(db, keys):
+    """{cache_key: payload} for today's rows — ONE indexed query."""
+    if not keys:
+        return {}
+    today = _mouser_tehran_date()
+    rows = (db.query(MouserDailyCache)
+            .filter(MouserDailyCache.tehran_date == today,
+                    MouserDailyCache.cache_key.in_(list(keys)))
+            .all())
+    out = {}
+    for row in rows:
+        try:
+            payload = json.loads(row.payload_json or "{}")
+        except (ValueError, TypeError):
+            continue
+        if isinstance(payload, dict) and payload:
+            payload["fromCache"] = True
+            out[row.cache_key] = payload
+    return out
+
+
+def _mouser_cache_put(db, key, payload, username):
+    today = _mouser_tehran_date()
+    row = db.query(MouserDailyCache).filter(
+        MouserDailyCache.cache_key == key).first()
+    if row is None:
+        row = MouserDailyCache(cache_key=key)
+        db.add(row)
+    row.tehran_date = today
+    row.payload_json = json.dumps(payload, ensure_ascii=False)
+    row.fetched_at = payload.get("fetchedAt") or ""
+    row.fetched_by = username or ""
+    db.commit()
 
 
 def _mouser_clean_term(value, label):
@@ -16644,12 +16751,13 @@ def _mouser_clean_term(value, label):
 @app.post("/api/mouser/part")
 def mouser_part(payload: dict, db: Session = Depends(get_db),
                 user: AuthUser = Depends(require_session)):
-    """Full Mouser specs for one part, by link or part number."""
-    _mouser_editor_gate(db, user.username if user else "", 60)
-    cfg = _get_mouser_config(db)
-    key = (cfg.api_key or "").strip()
-    if not key:
-        raise HTTPException(status_code=400, detail=_MOUSER_NO_KEY)
+    """Full Mouser specs for one part, by link or part number.
+
+    Cache-first within the Tehran day (v3.8.35): a result any user
+    fetched today is served from mouser_daily_cache with zero API
+    calls; only a cache miss spends quota, and its confirmed
+    exact-match result is stored for everyone else that day."""
+    _mouser_rate_gate(user.username if user else "", 60)
     payload = payload or {}
     url = str(payload.get("url") or "").strip()[:2000]
     mpn = _mouser_clean_term(payload.get("mpn"),
@@ -16664,17 +16772,34 @@ def mouser_part(payload: dict, db: Session = Depends(get_db),
         raise HTTPException(
             status_code=400,
             detail="لینک Mouser یا شماره قطعه لازم است")
-    parts = _mouser_search(key, mpn)
-    picked = _mouser_pick(parts, url, mpn, manufacturer)
-    if picked is None:
-        raise HTTPException(status_code=404,
-                            detail="این قطعه در Mouser پیدا نشد")
-    out = _mouser_normalize(picked)
-    out["fetchedAt"] = server_now().isoformat()
-    if out.get("currency") and out["currency"] != cfg.currency_seen:
-        cfg.currency_seen = out["currency"]
-        db.commit()
-    return out
+    _mouser_cache_cleanup(db)
+    key_id = _mouser_cache_key(url, mpn, manufacturer)
+    hit = _mouser_cache_get(db, [key_id]).get(key_id)
+    if hit is not None:
+        return hit
+    cfg = _get_mouser_config(db)
+    key = (cfg.api_key or "").strip()
+    if not key:
+        raise HTTPException(status_code=400, detail=_MOUSER_NO_KEY)
+    with _MOUSER_FETCH_LOCK:
+        # Another user may have fetched it while we waited.
+        hit = _mouser_cache_get(db, [key_id]).get(key_id)
+        if hit is not None:
+            return hit
+        _mouser_pace()
+        parts = _mouser_search(key, mpn)
+        picked = _mouser_pick(parts, url, mpn, manufacturer)
+        if picked is None:
+            raise HTTPException(status_code=404,
+                                detail="این قطعه در Mouser پیدا نشد")
+        out = _mouser_normalize(picked)
+        out["fetchedAt"] = server_now().isoformat()
+        out["fromCache"] = False
+        _mouser_cache_put(db, key_id, out, user.username if user else "")
+        if out.get("currency") and out["currency"] != cfg.currency_seen:
+            cfg.currency_seen = out["currency"]
+            db.commit()
+        return out
 
 
 
@@ -16683,15 +16808,13 @@ def mouser_batch(payload: dict, db: Session = Depends(get_db),
                  user: AuthUser = Depends(require_session)):
     """Price/stock for many parts at once (parts-list columns).
 
-    Mouser accepts up to 10 pipe-separated part numbers per search
-    call, so a 200-row page costs ~20 calls, not 200. Each item is
-    matched by its stored link first, then MPN.
-    """
-    _mouser_editor_gate(db, user.username if user else "", 30)
-    cfg = _get_mouser_config(db)
-    key = (cfg.api_key or "").strip()
-    if not key:
-        raise HTTPException(status_code=400, detail=_MOUSER_NO_KEY)
+    Cache-first within the Tehran day (v3.8.35): today's rows are read
+    with one indexed query and cost zero API calls; only missing parts
+    are fetched (10 pipe-separated part numbers per Mouser call, so a
+    200-row page costs ~20 calls cold, 0 warm) and stored for every
+    other user that day. Each item is matched by its stored link
+    first, then MPN; unmatched items stay absent from results."""
+    _mouser_rate_gate(user.username if user else "", 30)
     items = (payload or {}).get("items") or []
     if not isinstance(items, list) or len(items) > 500:
         raise HTTPException(status_code=400,
@@ -16712,20 +16835,70 @@ def mouser_batch(payload: dict, db: Session = Depends(get_db),
         if mpn:
             prepared.append({"id": str(item.get("id") or ""),
                              "url": url, "mpn": mpn,
-                             "manufacturer": manufacturer})
+                             "manufacturer": manufacturer,
+                             "key": _mouser_cache_key(url, mpn,
+                                                      manufacturer)})
+    _mouser_cache_cleanup(db)
     results = {}
-    for start in range(0, len(prepared), 10):
-        chunk = prepared[start:start + 10]
-        parts = _mouser_search(
-            key, "|".join(c["mpn"] for c in chunk))
-        for item in chunk:
-            picked = _mouser_pick(parts, item["url"], item["mpn"],
-                                  item["manufacturer"])
-            if picked is not None:
-                info = _mouser_normalize(picked)
-                info["fetchedAt"] = server_now().isoformat()
-                results[item["id"]] = info
-    return {"results": results}
+    cached = _mouser_cache_get(db, [it["key"] for it in prepared])
+    missing = []
+    for it in prepared:
+        info = cached.get(it["key"])
+        if info is not None:
+            results[it["id"]] = info
+        else:
+            missing.append(it)
+    calls = 0
+    if missing:
+        cfg = _get_mouser_config(db)
+        key = (cfg.api_key or "").strip()
+        if not key:
+            if not results:
+                raise HTTPException(status_code=400,
+                                    detail=_MOUSER_NO_KEY)
+            return {"results": results, "cached": len(results),
+                    "fetched": 0, "calls": 0,
+                    "cacheDate": _mouser_tehran_date()}
+        with _MOUSER_FETCH_LOCK:
+            # Re-check: a concurrent user may have filled some rows.
+            again = _mouser_cache_get(db, [it["key"] for it in missing])
+            still = []
+            for it in missing:
+                info = again.get(it["key"])
+                if info is not None:
+                    results[it["id"]] = info
+                else:
+                    still.append(it)
+            # One fetch per identity, even if two parts share it.
+            by_key = {}
+            for it in still:
+                by_key.setdefault(it["key"], []).append(it)
+            uniq = [group[0] for group in by_key.values()]
+            for start in range(0, len(uniq), 10):
+                chunk = uniq[start:start + 10]
+                _mouser_pace()
+                calls += 1
+                parts = _mouser_search(
+                    key, "|".join(c["mpn"] for c in chunk))
+                for item in chunk:
+                    picked = _mouser_pick(parts, item["url"],
+                                          item["mpn"],
+                                          item["manufacturer"])
+                    if picked is not None:
+                        info = _mouser_normalize(picked)
+                        info["fetchedAt"] = server_now().isoformat()
+                        info["fromCache"] = False
+                        _mouser_cache_put(
+                            db, item["key"], info,
+                            user.username if user else "")
+                        for twin in by_key[item["key"]]:
+                            results[twin["id"]] = info
+    return {"results": results,
+            "cached": sum(1 for v in results.values()
+                          if v.get("fromCache")),
+            "fetched": sum(1 for v in results.values()
+                           if not v.get("fromCache")),
+            "calls": calls, "cacheDate": _mouser_tehran_date()}
 
 
 _MOUSER_BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
