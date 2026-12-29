@@ -871,17 +871,11 @@ def test_a16_mouser_pick_manufacturer_rules():
 
 
 def test_a16_mouser_endpoints_editor_gated():
-    with TestClient(main.app) as c:
-        h = _admin(c)
-        _seed(c, h)
-        creds = _preview_user(c, h)
-        ro_h = _login(c, creds)
-        r = c.post("/api/mouser/part", headers=ro_h,
-                   json={"mpn": "NE555", "manufacturer": "TI"})
-        assert r.status_code == 403, r.text
-        r = c.post("/api/mouser/batch", headers=ro_h,
-                   json={"items": [{"id": "p1", "mpn": "NE555"}]})
-        assert r.status_code == 403, r.text
+    # v3.8.35 (his decision): preview users may use Mouser too; the
+    # shared daily cache protects the quota instead of a role gate.
+    # Full behaviour is covered in test_v3835_mouser_daily_cache.py.
+    assert not hasattr(main, "_mouser_editor_gate")
+    assert hasattr(main, "_mouser_rate_gate")
 
 
 # ---------- A17: image/substitute double-delete ----------
