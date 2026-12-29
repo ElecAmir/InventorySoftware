@@ -2334,7 +2334,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.35</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.36</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -4537,7 +4537,9 @@ function toggleCol(k,v){
   prefs.colVis[k]=v;
   if(!v&&ui.sort.key===k)ui.sort={key:null,dir:1};
   savePreferences();renderViewKeepCols();
-  if(v&&(k==='mouserPrice'||k==='mouserStock'))mouserRefreshDisplayed(null,{toast:true});
+  /* v3.8.36: renderView's autoPage fetches only missing rows of the
+     page actually shown; the old unconditional refresh refetched a
+     full batch on every toggle (and the wrong list from pallets). */
 }
 function resetCols(){prefs.colVis=Object.assign({},COL_DEFAULTS);clearColOrder('parts');savePreferences();renderViewKeepCols();toast('ستون‌ها به حالت پیش‌فرض برگشت','ok');}
 
@@ -6770,9 +6772,11 @@ const LOW_COLS=[
   {key:'pallet',label:'پالت'},
   {key:'project',label:'پروژه مرتبط'},
   {key:'source',label:'فروشگاه'},
-  {key:'buyDate',label:'تاریخ خرید'}
+  {key:'buyDate',label:'تاریخ خرید'},
+  {key:'mouserPrice',label:'قیمت Mouser',num:true},
+  {key:'mouserStock',label:'موجودی در Mouser',num:true}
 ];
-const LOW_DEFAULTS={stockCode:true,value:false,qty:false,subs:true,unit:true,category:true,pallet:false,project:false,source:false,buyDate:false};
+const LOW_DEFAULTS={stockCode:true,value:false,qty:false,subs:true,unit:true,category:true,pallet:false,project:false,source:false,buyDate:false,mouserPrice:false,mouserStock:false};
 if(!prefs.lowVis)prefs.lowVis=Object.assign({},LOW_DEFAULTS);
 Object.keys(LOW_DEFAULTS).forEach(k=>{if(!(k in prefs.lowVis))prefs.lowVis[k]=LOW_DEFAULTS[k];});
 var LOW={colsOpen:false};
@@ -6811,7 +6815,7 @@ function lowColsPopover(){
 }
 function lowToggleColsMenu(){LOW.colsOpen=!LOW.colsOpen;lowKeepCols();}
 function lowKeepCols(){var t=colsScrollTops();var mb0=document.querySelector('#modal-root .modal-body');var mb=mb0?mb0.scrollTop:0,mbl=mb0?mb0.scrollLeft:0;openLowStockModal();colsScrollRestore(t);var mb1=document.querySelector('#modal-root .modal-body');if(mb1){mb1.scrollTop=mb;mb1.scrollLeft=mbl;}}
-function lowSetCol(k,v){prefs.lowVis[k]=v;savePreferences();lowKeepCols();}
+function lowSetCol(k,v){prefs.lowVis[k]=v;savePreferences();lowKeepCols();if(v&&(k==='mouserPrice'||k==='mouserStock')&&typeof mouserAutoPage==='function')setTimeout(()=>mouserAutoPage(lowRows(),()=>lowKeepCols()),0);}
 function lowResetCols(){prefs.lowVis=Object.assign({},LOW_DEFAULTS);clearColOrder('low');savePreferences();lowKeepCols();toast('ستون‌های هشدار موجودی به حالت پیش‌فرض برگشت','ok');}
 const _lowShow={
   name:p=>'<b>'+esc(p.name)+'</b>',
@@ -6845,7 +6849,7 @@ const _lowRaw={
   source:p=>p.source||'',
   buyDate:p=>isoToJalali(p.buyDate)||'',
   mouserPrice:p=>(mouserOf(p)&&mouserOf(p).price!=null)?mouserMoney(mouserOf(p).price,mouserOf(p).currency):'',
-  mouserStock:p=>(p.mouser&&p.mouser.stock!=null)?p.mouser.stock:''
+  mouserStock:p=>(mouserOf(p)&&mouserOf(p).stock!=null)?mouserOf(p).stock:''
 };
 function openLowStockModal(){
   loadSubstitutesMap(); /* v3.5.0 Stage B — hints need the map */
@@ -6994,7 +6998,7 @@ const _unasRaw={
   source:p=>p.source||'',
   buyDate:p=>isoToJalali(p.buyDate)||'',
   mouserPrice:p=>(mouserOf(p)&&mouserOf(p).price!=null)?mouserMoney(mouserOf(p).price,mouserOf(p).currency):'',
-  mouserStock:p=>(p.mouser&&p.mouser.stock!=null)?p.mouser.stock:''
+  mouserStock:p=>(mouserOf(p)&&mouserOf(p).stock!=null)?mouserOf(p).stock:''
 };
 function openUnassignedModal(){
   const all=unasScoped();
@@ -7251,7 +7255,9 @@ const _idleShow={
   source:p=>esc(p.source||''),
   buyDate:p=>isoToJalali(p.buyDate)||'—',
   lastUse:p=>{const t=(IDLE.activity||{})[p.id];return t?esc(fmtTime(t)):'—';},
-  idle:p=>{const base=idleBaseMs(p,IDLE.activity||{});return base===null?'—':esc(idleAgeTxt(base));}
+  idle:p=>{const base=idleBaseMs(p,IDLE.activity||{});return base===null?'—':esc(idleAgeTxt(base));},
+  mouserPrice:p=>mouserPriceCell(p),
+  mouserStock:p=>mouserStockCell(p)
 };
 const _idleRaw={
   name:p=>p.name,
@@ -7266,7 +7272,9 @@ const _idleRaw={
   source:p=>p.source||'',
   buyDate:p=>isoToJalali(p.buyDate)||'',
   lastUse:p=>{const t=(IDLE.activity||{})[p.id];return t?fmtTime(t):'';},
-  idle:p=>{const base=idleBaseMs(p,IDLE.activity||{});return base===null?'':idleAgeTxt(base);}
+  idle:p=>{const base=idleBaseMs(p,IDLE.activity||{});return base===null?'':idleAgeTxt(base);},
+  mouserPrice:p=>(mouserOf(p)&&mouserOf(p).price!=null)?mouserMoney(mouserOf(p).price,mouserOf(p).currency):'',
+  mouserStock:p=>(mouserOf(p)&&mouserOf(p).stock!=null)?mouserOf(p).stock:''
 };
 function idleWindowSelectHTML(){
   const cur=idleWindowMonths();
@@ -9825,7 +9833,7 @@ function renderPartDetail(){
      underneath; a missing link is not shown at all; neither -> «—». */
   const _lk=[];
   if(p.imgLink)_lk.push('<div class="spec-link"><div class="spec-link-t">لینک lcsc</div><a href="'+esc(p.imgLink)+'" target="_blank" rel="noopener">کلیک کنید🔗</a></div>');
-  if(p.imgLink2)_lk.push('<div class="spec-link"><div class="spec-link-t">لینک Mouser</div><a href="'+esc(p.imgLink2)+'" target="_blank" rel="noopener">کلیک کنید 🔗</a></div>');
+  if(p.imgLink2&&/^https:\/\//i.test(p.imgLink2))_lk.push('<div class="spec-link"><div class="spec-link-t">لینک Mouser</div><a href="'+esc(p.imgLink2)+'" target="_blank" rel="noopener">کلیک کنید 🔗</a></div>');
   const _lkCopy=[p.imgLink||'',p.imgLink2||''].filter(Boolean).join('\n');
   specs+=spec('لینک محصول',_lk.length?'<div class="spec-links">'+_lk.join('')+'</div>':'—',_lkCopy,{cls:'spec-span2',field:'links'});
   const _lm=lowMinOf(p);
@@ -9844,7 +9852,7 @@ function renderPartDetail(){
   specs+=_longAttrs.join('');
   const noteSpec=longSpec('یادداشت',p.note||'','note','spec-note');
   let h=`<div class="part-head"><div><div class="part-title">${esc(p.name)}</div><div class="part-sub">${esc(p.value||'')}</div></div><div style="margin-right:auto"></div>`;
-  h+=`<div style="display:flex;gap:8px">`+(p.imgLink2?`<button class="primary" onclick="openMouserPart('${p.id}')" title="مشخصات، قیمت و موجودی زنده از Mouser">🛒 Mouser</button>`:'')+`<button onclick="openPartHistory('${p.id}')" title="خریدها و تغییرات مشخصات این قطعه">📜 تاریخچه‌ی قطعه</button>`;
+  h+=`<div style="display:flex;gap:8px">`+(p.imgLink2?`<button class="primary" onclick="openMouserPart('${p.id}')" title="مشخصات، قیمت و موجودی از Mouser (کش روزانه)">🛒 Mouser</button>`:'')+`<button onclick="openPartHistory('${p.id}')" title="خریدها و تغییرات مشخصات این قطعه">📜 تاریخچه‌ی قطعه</button>`;
   if(ui.editMode&&permWarehouseFull())h+=`<button onclick="openEditPart('${p.id}')">✎ ویرایش مشخصات</button><button class="danger" onclick="askDeletePart('${p.id}')">حذف قطعه</button>`;
   h+='</div>';
   if(!(API_AUTH&&API_AUTH.isAdmin)){
@@ -16751,7 +16759,14 @@ function openEditPart(id){
     const _editPrice=_editPriceStr!==''?parseFloat(_editPriceStr):null;
     if(_editPrice!==null&&(!isFinite(_editPrice)||_editPrice<0)){toast('قیمت نامعتبر است','err');return;}
     const _before={};PART_LOG_FIELDS.forEach(([k])=>{_before[k]=p[k];});_before.attrs=Object.assign({},p.attrs||{});
+    const _idnBefore=(typeof mouserIdentityKey==='function')?mouserIdentityKey(p):'';
     Object.assign(p,{stockCode:v.stockCode.trim(),name:v.name,value:v.value,locationId:v.locationId||null,palletId:v.palletId||null,projectRef:v.projectRef||null,qty:qe,unit:v.unit||'عدد',buyDate:v.buyDate,source:purCanonicalSupplierInput(v.source),price:_editPrice,note:v.note,attrs:v.attrs||{},lowMin:lowMinE,imgLink:(v.imgLink||'').trim(),imgLink2:(v.imgLink2||'').trim()});
+    if(typeof mouserIdentityKey==='function'&&mouserIdentityKey(p)!==_idnBefore){
+      /* Identity changed: yesterday's Mouser identity must not keep
+         answering for this part (v3.8.36). */
+      delete p.mouser;delete MOUSER_DISPLAY[p.id];
+      if(typeof mouserDoneSet==='function')mouserDoneSet().delete(p.id);
+    }
     const _diff=partChangeDetails(_before,p);
     addLog('edit',p,{source:v.source,note:'ویرایش مشخصات',details:_diff});save();closeModal();renderAll();toast('تغییرات ذخیره شد','ok');
   },'ذخیره',false,{layout:'form',icon:'✏️',subtitle:'کد انبار: '+(p.stockCode||'—'),sections:PART_FORM_SECTIONS});
@@ -18793,26 +18808,54 @@ function clearBrowserImageCache(){
 /* ---- Mouser integration (v3.8.5) ---- */
 const MOUSER_CURRENCY_SYMBOL={USD:'$',EUR:'€',GBP:'£',JPY:'¥',CHF:'CHF ',CAD:'CA$',AUD:'A$'};
 function mouserMoney(price,currency){
-  if(price===null||price===undefined||price==='')return '—';
+  const num=Number(price);
+  if(price===null||price===undefined||price===''||!isFinite(num)||num<0)return '—';
   const sym=MOUSER_CURRENCY_SYMBOL[currency]||((currency||'')+' ');
-  return sym+Number(price).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4});
+  return sym+num.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4});
+}
+function mouserErrText(d,status){
+  return (d&&typeof d.detail==='string'&&d.detail)?d.detail:('خطا ('+status+')');
+}
+function mouserSafeHref(url){
+  return /^https:\/\//i.test(String(url||''))?String(url):'';
 }
 const MOUSER_DISPLAY={};
 /* v3.8.35: Mouser price/stock are a per-Tehran-day cache. A value
    fetched on a previous Tehran day is stale and must not display as
    current; the auto page fetch refills it from today's cache/API. */
-function mouserTehranToday(){return new Date(Date.now()+3.5*3600*1000).toISOString().slice(0,10);}
+function mouserTehranToday(){
+  /* Server clock, not the browser's: his laptop RTC is broken and a
+     wrong client clock hid fresh values / showed yesterday's. */
+  const now=(typeof serverNowMs==='function')?serverNowMs():Date.now();
+  return new Date(now+3.5*3600*1000).toISOString().slice(0,10);
+}
+const _MOUSER_FRESH_MEMO=new Map();
 function mouserFresh(m){
   if(!m||!m.fetchedAt)return false;
-  const t=Date.parse(String(m.fetchedAt).replace(' ','T')+(String(m.fetchedAt).endsWith('Z')?'':'Z'));
-  if(isNaN(t))return false;
-  return new Date(t+3.5*3600*1000).toISOString().slice(0,10)===mouserTehranToday();
+  const stamp=String(m.fetchedAt), today=mouserTehranToday();
+  const memoKey=stamp+'|'+today;
+  if(_MOUSER_FRESH_MEMO.has(memoKey))return _MOUSER_FRESH_MEMO.get(memoKey);
+  const t=Date.parse(stamp.replace(' ','T')+(stamp.endsWith('Z')?'':'Z'));
+  const fresh=!isNaN(t)
+    &&new Date(t+3.5*3600*1000).toISOString().slice(0,10)===today;
+  if(_MOUSER_FRESH_MEMO.size>2000)_MOUSER_FRESH_MEMO.clear();
+  _MOUSER_FRESH_MEMO.set(memoKey,fresh);
+  return fresh;
 }
 function mouserOf(p){
-  const d=p&&MOUSER_DISPLAY[p.id];
-  if(d&&mouserFresh(d))return d;
-  const c=p&&p.mouser;
-  return (c&&mouserFresh(c))?c:null;
+  if(!p)return null;
+  const idn=mouserIdentityKey(p);
+  const d=MOUSER_DISPLAY[p.id];
+  const c=p.mouser;
+  const dOk=d&&mouserFresh(d)&&(!d._idn||d._idn===idn)?d:null;
+  let cOk=null;
+  if(c&&mouserFresh(c)){
+    const curMpn=(mouserIdentity(p).mpn||'').toLowerCase();
+    const storedMpn=String(c.manufacturerPartNumber||'').toLowerCase();
+    if(!curMpn||!storedMpn||curMpn===storedMpn)cOk=c;
+  }
+  if(dOk&&cOk)return String(dOk.fetchedAt)>=String(cOk.fetchedAt)?dOk:cOk;
+  return dOk||cOk;
 }
 function mouserColsOn(){return !!(prefs&&prefs.colVis&&(prefs.colVis.mouserPrice||prefs.colVis.mouserStock));}
 const _MOUSER_DONE=new Set();let _MOUSER_DONE_DATE='';
@@ -18825,12 +18868,23 @@ function mouserIdentity(p){
   const attrs=(p&&p.attrs)||{};
   const norm=k=>String(k||'').toLowerCase().replace(/[\s\u200c_-]+/g,'');
   const pick=aliases=>{const k=Object.keys(attrs).find(x=>aliases.includes(norm(x)));return k?String(attrs[k]||'').trim():'';};
+  /* Current user-entered identity wins; the cached identity is only
+     a fallback. The old order let a wrong cache reproduce itself
+     forever and ignored part-number corrections (v3.8.36). */
   return {
-    mpn:(p.mouser&&p.mouser.manufacturerPartNumber)||p.partNumber
-      ||pick(['پارتنامبر','شمارهقطعه','شمارهسازنده','partnumber','mpn','manufacturerpartnumber'])||'',
-    manufacturer:(p.mouser&&p.mouser.manufacturer)
-      ||pick(['سازنده','تولیدکننده','manufacturer','brand','maker'])||''
+    mpn:p.partNumber
+      ||pick(['پارتنامبر','شمارهقطعه','شمارهسازنده','partnumber','mpn','manufacturerpartnumber'])
+      ||(p.mouser&&p.mouser.manufacturerPartNumber)||'',
+    manufacturer:pick(['سازنده','تولیدکننده','manufacturer','brand','maker'])
+      ||(p.mouser&&p.mouser.manufacturer)||''
   };
+}
+function mouserIdentityKey(p){
+  if(!p)return '';
+  const idn=mouserIdentity(p);
+  return String(p.imgLink2||'').trim().toLowerCase()+'|'
+    +String(idn.mpn||'').trim().toLowerCase()+'|'
+    +String(idn.manufacturer||'').trim().toLowerCase();
 }
 function mouserPriceCell(p){
   const m=mouserOf(p);
@@ -18840,10 +18894,12 @@ function mouserPriceCell(p){
 function mouserStockCell(p){
   const m=mouserOf(p);
   if(!m||m.stock==null)return '<span class="muted" title="هنوز از Mouser دریافت نشده">—</span>';
-  if(m.stock>0)return '<span style="color:var(--green);font-weight:700">✓ '+faNum(m.stock)+'</span>';
+  if(Number(m.stock)>0)return '<span style="color:var(--green);font-weight:700">✓ '+esc(faNum(Number(m.stock)))+'</span>';
   return '<span style="color:var(--red);font-weight:700">✗ ناموجود</span>';
 }
+let _mouserImgBusy=false;
 async function partImgFetchFromMouser(id){
+  if(_mouserImgBusy)return;
   if(!id){toast('اول قطعه را ثبت کنید، بعد تصویر را دانلود کنید','err');return;}
   const inp=document.getElementById('mf-imgLink2');
   const url=inp?inp.value.trim():'';
@@ -18851,21 +18907,23 @@ async function partImgFetchFromMouser(id){
   const btn=document.getElementById('part-img-mouser-btn');
   if(!url){toast('اول لینک صفحهٔ قطعه در Mouser را وارد کنید','err');return;}
   const p=state.parts.find(x=>x.id===id);if(!p)return;
+  _mouserImgBusy=true;
   if(btn)btn.disabled=true;
   setUpdSaveLoading('show',{title:'در حال دانلود تصویر از Mouser…',icon:'🛒',msgs:['در حال اتصال به Mouser…','در حال دریافت مشخصات و عکس…','در حال ذخیرهٔ تصویر…']});
   try{
-    if(p.imgLink2!==url){p.imgLink2=url;try{save();}catch(e){}}
     const r=await partImgRequest('/api/mouser/image',{method:'POST',headers:Object.assign(partImgHeaders(),{'Content-Type':'application/json'}),body:JSON.stringify({partId:id,url:url})});
     let d={};try{d=await r.json();}catch(e){}
-    if(!r.ok){const msg=(d&&(typeof d.detail==='string'?d.detail:''))||('خطا در دانلود تصویر ('+r.status+')');setUpdSaveLoading('hide');partImgSetStatus('err',msg);toast(msg,'err');return;}
+    if(!r.ok){const msg=mouserErrText(d,r.status);setUpdSaveLoading('hide');partImgSetStatus('err',msg);toast(msg,'err');return;}
+    /* Link is stored only after a successful download, so a failed
+       or cancelled attempt never silently rewrites the part. */
+    if(p.imgLink2!==url){p.imgLink2=url;try{save();}catch(e){}}
     if(d.mouser)mouserCachePart(p,d.mouser);
     delete PART_IMG_MISSING[id];PART_IMG_BUST[id]=(PART_IMG_BUST[id]||0)+1;partImgDropCache(id);_partImgPending=null;
     partImgSetStatus('ok','تصویر از Mouser دانلود و ذخیره شد');
     setUpdSaveLoading('result',{title:'تصویر دانلود شد',sub:'تصویر قطعه از Mouser ذخیره شد'});
-    toast('تصویر از Mouser دانلود شد','ok');
     setTimeout(()=>{setUpdSaveLoading('hide');partImgRefreshModalPreview(id);renderPartDetail();},900);
   }catch(e){setUpdSaveLoading('hide');partImgSetStatus('err','ارتباط با سرور برقرار نشد');toast('ارتباط با سرور برقرار نشد','err');}
-  finally{if(btn)btn.disabled=false;}
+  finally{_mouserImgBusy=false;if(btn)btn.disabled=false;}
 }
 function mouserCachePart(p,info,skipSave){
   if(!p||!info)return;
@@ -18874,7 +18932,8 @@ function mouserCachePart(p,info,skipSave){
      stock_io/preview get a display-only overlay, never a save that
      the server would 403 and roll back (A16). */
   const cur=state.parts.find(x=>x.id===p.id)||p;
-  const cache={price:info.price,currency:info.currency||'',stock:info.stock,
+  const cache={_idn:mouserIdentityKey(cur),
+    price:info.price,currency:info.currency||'',stock:info.stock,
     mouserPartNumber:info.mouserPartNumber||'',
     manufacturerPartNumber:info.manufacturerPartNumber||'',
     manufacturer:info.manufacturer||'',leadTime:info.leadTime||'',
@@ -18882,15 +18941,28 @@ function mouserCachePart(p,info,skipSave){
     imagePath:info.imagePath||((cur.mouser||{}).imagePath)||''};
   MOUSER_DISPLAY[cur.id]=cache;
   if(!ui.editMode||!permWarehouseFull())return;
-  cur.mouser=cache;
+  const stored=Object.assign({},cache);delete stored._idn;
+  const changed=JSON.stringify(cur.mouser||null)!==JSON.stringify(stored)
+    ||(info.productDetailUrl&&!cur.imgLink2);
+  cur.mouser=stored;
   if(info.productDetailUrl&&!cur.imgLink2)cur.imgLink2=info.productDetailUrl;
-  if(!skipSave){try{save();}catch(e){}}
+  /* No diff, no save: an unchanged popup open must not bump the
+     state version and re-render every other user (v3.8.36). */
+  if(changed&&!skipSave){try{save();}catch(e){}}
 }
 
 let _mouserRefreshing=false;
+let _mouserRefreshQueue=null;
+let _mouserFailUntil=0;
 async function mouserRefreshDisplayed(rowsOpt,opts){
   opts=opts||{};
-  if(_mouserRefreshing)return;
+  if(_mouserRefreshing){
+    /* Remember the newest page instead of dropping it: fast paging
+       used to leave the final page unfilled until the next render. */
+    _mouserRefreshQueue={rows:rowsOpt,opts:opts};
+    return;
+  }
+  if(Date.now()<_mouserFailUntil&&!opts.toast)return;
   let shown;
   if(rowsOpt)shown=rowsOpt.slice();
   else{
@@ -18904,33 +18976,58 @@ async function mouserRefreshDisplayed(rowsOpt,opts){
   _mouserRefreshing=true;
   if(opts.toast)toast('در حال به‌روزرسانی قیمت و موجودی Mouser برای '+faNum(shown.length)+' قطعهٔ نمایش‌داده‌شده…','info');
   try{
-    const items=shown.map(p=>{const idn=mouserIdentity(p);return {id:p.id,url:p.imgLink2||'',mpn:idn.mpn,manufacturer:idn.manufacturer};}).filter(it=>it.url||it.mpn);
+    const snap={};
+    const items=shown.map(p=>{const idn=mouserIdentity(p);snap[p.id]=mouserIdentityKey(p);return {id:p.id,url:p.imgLink2||'',mpn:idn.mpn,manufacturer:idn.manufacturer};}).filter(it=>it.url||it.mpn);
+    if(!items.length)return;
     const r=await partImgRequest('/api/mouser/batch',{method:'POST',headers:Object.assign(partImgHeaders(),{'Content-Type':'application/json'}),body:JSON.stringify({items:items})});
     let d={};try{d=await r.json();}catch(e){}
-    if(!r.ok){toast(((d&&d.detail)||'به‌روزرسانی Mouser ممکن نشد')+'','err');return;}
-    let n=0;const done=mouserDoneSet();
+    if(!r.ok){
+      /* Back off instead of retrying+toasting on every render
+         (search typing, live sync) while VPN/key is broken. */
+      _mouserFailUntil=Date.now()+60000;
+      if(opts.toast)toast(mouserErrText(d,r.status),'err');
+      return;
+    }
+    _mouserFailUntil=0;
+    let n=0,changed=false;const done=mouserDoneSet();
     shown.forEach(p=>{
       done.add(p.id);
       const info=d.results&&d.results[p.id];
-      if(info){mouserCachePart(p,info,true);n++;}
+      /* Identity edited mid-flight: the answer belongs to the old
+         identity and must not be written onto the edited part. */
+      if(info&&mouserIdentityKey(p)===snap[p.id]){
+        const before=JSON.stringify(p.mouser||null);
+        mouserCachePart(p,info,true);n++;
+        if(JSON.stringify(p.mouser||null)!==before)changed=true;
+      }
     });
-    if(n&&ui.editMode&&permWarehouseFull()){try{save();}catch(e){}}
+    if(changed&&ui.editMode&&permWarehouseFull()){try{save();}catch(e){}}
+    if(d.partial&&d.error&&opts.toast)toast('بخشی از قیمت‌ها دریافت شد؛ '+d.error,'warn');
     if(opts.rerender)opts.rerender();else renderViewKeepCols();
     if(opts.toast)toast('قیمت و موجودی Mouser برای '+faNum(n)+' قطعه به‌روز شد'+(d.cached?' ('+faNum(d.cached)+' از کش امروز)':'')+(capped?' (برای سرعت، 500 تای اول)':''),'ok');
-  }catch(e){toast('ارتباط با سرور برقرار نشد','err');}
-  finally{_mouserRefreshing=false;}
+  }catch(e){
+    _mouserFailUntil=Date.now()+60000;
+    if(opts.toast)toast('ارتباط با سرور برقرار نشد','err');
+  }
+  finally{
+    _mouserRefreshing=false;
+    if(_mouserRefreshQueue){
+      const q=_mouserRefreshQueue;_mouserRefreshQueue=null;
+      mouserRefreshDisplayed(q.rows,q.opts);
+    }
+  }
 }
 /* v3.8.35: paging with Mouser columns on fills the newly shown page
-   automatically. Parts already resolved today (cached or fetched)
-   are skipped client-side; the server daily cache makes the rest
-   cost zero API calls when another user fetched them earlier. */
+   automatically. v3.8.36: show-all lists are capped at one 500-row
+   batch per explicit toggle — opening a 5000-part list must not
+   chain-fetch the whole catalogue and burn the daily quota. */
 function mouserAutoPage(rows,rerender){
   if(!mouserColsOn()||!rows||!rows.length)return;
   const done=mouserDoneSet();
   const need=rows.filter(p=>!done.has(p.id)&&!mouserOf(p));
   rows.forEach(p=>{if(mouserOf(p))done.add(p.id);});
   if(!need.length)return;
-  mouserRefreshDisplayed(need,{rerender:rerender});
+  mouserRefreshDisplayed(need.slice(0,500),{rerender:rerender});
 }
 function mouserCard(){
   return `<div class="set-card"><div class="card-head"><div class="set-ico">🛒</div><div><h3>اتصال Mouser</h3><div class="card-sub">فقط ادمین</div></div><span class="card-badge info">ادمین</span></div><p>کلید API سایت Mouser را اینجا تنظیم کنید تا عکس، مشخصات، قیمت و موجودی قطعات مستقیم از Mouser دریافت شود.</p><div class="set-actions"><button class="primary grow" onclick="openMouserSettings()">🛒 تنظیمات Mouser</button></div></div>`;
@@ -18946,19 +19043,27 @@ function openMouserSettings(){
   h+='<div class="bkp-row"><label for="mouser-key">کلید API</label><input id="mouser-key" type="text" name="mouser-api-key" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc" placeholder="'+esc(cfg.hasKey?('ذخیره شده: '+cfg.maskedKey+' — برای تغییر، کلید جدید را وارد کنید'):'کلید API را وارد کنید')+'"></div>';
   if(cfg.lastTestAt)h+='<p class="bkp-hint">'+(cfg.lastTestOk?'✅ آخرین تست موفق بود':'❌ آخرین تست ناموفق بود')+' — '+esc(String(cfg.lastTestAt).slice(0,16).replace('T',' '))+(cfg.currencySeen?' — ارز حساب شما: '+esc(cfg.currencySeen):'')+'</p>';
   h+='<div id="mouser-test-result"></div></div>';
-  h+='</div><div class="modal-foot"><button onclick="mouserTestKey()">🧪 تست اتصال و کلید</button><button class="primary" onclick="mouserSaveSettings()">💾 ذخیره تنظیمات</button><button onclick="closeModal()">بستن</button></div></div></div>';
+  h+='</div><div class="modal-foot">'+(cfg.hasKey?'<button class="danger" onclick="mouserClearKey()">🗑️ حذف کلید</button>':'')+'<button onclick="mouserTestKey()">🧪 تست اتصال و کلید</button><button class="primary" onclick="mouserSaveSettings()">💾 ذخیره تنظیمات</button><button onclick="closeModal()">بستن</button></div></div></div>';
   root.innerHTML=h;
   document.addEventListener('keydown',modalEsc);
 }
 function mouserSaveSettings(){
   const key=document.getElementById('mouser-key').value.trim();
-  const body={};
-  if(key)body.apiKey=key;
-  const r=apiJSON('POST','/api/mouser/config',body);
-  if(r.status===200){toast('تنظیمات Mouser ذخیره شد','ok');openMouserSettings();}
-  else toast(((r.body&&r.body.detail)||'ذخیره نشد')+'','err');
+  if(!key){toast('کلید تازه‌ای وارد نشده؛ کلید فعلی بدون تغییر ماند','warn');return;}
+  const r=apiJSON('POST','/api/mouser/config',{apiKey:key});
+  if(r.status===200){toast('کلید Mouser ذخیره شد','ok');openMouserSettings();}
+  else toast(mouserErrText(r.body,r.status),'err');
 }
+function mouserClearKey(){
+  if(!confirm('کلید API سایت Mouser حذف شود؟ کش روزانهٔ قیمت و موجودی هم پاک می‌شود.'))return;
+  const r=apiJSON('POST','/api/mouser/config',{clearKey:true});
+  if(r.status===200){toast('کلید Mouser حذف شد','ok');openMouserSettings();}
+  else toast(mouserErrText(r.body,r.status),'err');
+}
+let _mouserTestBusy=false;
 async function mouserTestKey(){
+  if(_mouserTestBusy)return;
+  _mouserTestBusy=true;
   const box=document.getElementById('mouser-test-result');
   const key=document.getElementById('mouser-key').value.trim();
   if(box)box.innerHTML='<p class="bkp-hint">⏳ در حال تست اتصال به Mouser…</p>';
@@ -18974,20 +19079,22 @@ async function mouserTestKey(){
     }
   }catch(e){
     if(box)box.innerHTML='<p style="color:var(--red);font-weight:700">❌ ارتباط با سرور برقرار نشد.</p>';
-  }
+  }finally{_mouserTestBusy=false;}
 }
-async function openMouserPart(partId){
+let _mouserPartSeq=0;
+async function openMouserPart(partId,force){
+  const seq=++_mouserPartSeq;
   const p=state.parts.find(x=>x.id===partId);if(!p)return;
   const root=document.getElementById('modal-root');
   _MODAL.dirty=false;
-  root.innerHTML='<div class="overlay" onclick="if(event.target===this)modalOutsideClick()"><div class="modal modal-wide" style="width:760px;max-width:96vw"><div class="modal-head">🛒 مشخصات قطعه در Mouser</div><div class="modal-body" style="gap:12px" id="mouser-part-body"><p>⏳ در حال دریافت مشخصات از Mouser…</p></div><div class="modal-foot"><button onclick="openMouserPart(\''+esc(jsStr(partId))+'\')">🔄 تازه‌سازی</button><button class="primary" onclick="closeModal()">بستن</button></div></div></div>';
+  root.innerHTML='<div class="overlay" onclick="if(event.target===this)modalOutsideClick()"><div class="modal modal-wide" style="width:760px;max-width:96vw"><div class="modal-head">🛒 مشخصات قطعه در Mouser</div><div class="modal-body" style="gap:12px" id="mouser-part-body"><p>⏳ در حال دریافت مشخصات از Mouser…</p></div><div class="modal-foot"><button onclick="openMouserPart(\''+esc(jsStr(partId))+'\',true)" title="دریافت تازه از Mouser، بدون کش روزانه">🔄 تازه‌سازی</button><button class="primary" onclick="closeModal()">بستن</button></div></div></div>';
   document.addEventListener('keydown',modalEsc);
-  const _idn=mouserIdentity(p);const body={url:p.imgLink2||'',mpn:_idn.mpn,manufacturer:_idn.manufacturer};
+  const _idn=mouserIdentity(p);const body={url:p.imgLink2||'',mpn:_idn.mpn,manufacturer:_idn.manufacturer,force:!!force};
   try{
     const r=await partImgRequest('/api/mouser/part',{method:'POST',headers:Object.assign(partImgHeaders(),{'Content-Type':'application/json'}),body:JSON.stringify(body)});
     let d={};try{d=await r.json();}catch(e){}
     const box=document.getElementById('mouser-part-body');
-    if(!box)return;
+    if(!box||seq!==_mouserPartSeq)return;
     if(!r.ok){
       const msg=(d&&typeof d.detail==='string')?d.detail:('خطا ('+r.status+')');
       box.innerHTML='<p style="color:var(--red);font-weight:700">❌ دریافت مشخصات ممکن نشد.</p><p class="bkp-hint">'+esc(msg)+'</p>';
@@ -18997,17 +19104,22 @@ async function openMouserPart(partId){
     box.innerHTML=mouserPartHTML(p,d);
   }catch(e){
     const box=document.getElementById('mouser-part-body');
-    if(box)box.innerHTML='<p style="color:var(--red);font-weight:700">❌ ارتباط با سرور برقرار نشد.</p>';
+    if(box&&seq===_mouserPartSeq)box.innerHTML='<p style="color:var(--red);font-weight:700">❌ ارتباط با سرور برقرار نشد.</p>';
   }
+}
+function mouserFetchedTehran(stamp){
+  const t=Date.parse(String(stamp).replace(' ','T')+(String(stamp).endsWith('Z')?'':'Z'));
+  if(isNaN(t))return String(stamp).slice(0,16).replace('T',' ');
+  return new Date(t+3.5*3600*1000).toISOString().slice(0,16).replace('T',' ');
 }
 function mouserPartHTML(p,d){
   let h='<div style="display:flex;gap:16px;flex-wrap:wrap">';
-  if(d.imagePath)h+='<div style="flex:0 0 150px;text-align:center"><img src="'+esc(d.imagePath)+'" alt="تصویر قطعه در Mouser" style="width:150px;height:150px;object-fit:contain;border:1px solid var(--border);border-radius:12px;background:#fff" onerror="this.parentNode.style.display=\'none\'"><div class="bkp-hint">تصویر Mouser</div></div>';
+  if(mouserSafeHref(d.imagePath))h+='<div style="flex:0 0 150px;text-align:center"><img src="'+esc(mouserSafeHref(d.imagePath))+'" alt="تصویر قطعه در Mouser" style="width:150px;height:150px;object-fit:contain;border:1px solid var(--border);border-radius:12px;background:#fff" onerror="this.parentNode.style.display=\'none\'"><div class="bkp-hint">تصویر Mouser</div></div>';
   h+='<div style="flex:1;min-width:260px"><div style="font-size:17px;font-weight:800" dir="ltr">'+esc(d.manufacturerPartNumber||p.name)+'</div>';
   h+='<div class="bkp-hint">'+esc(d.manufacturer||'')+(d.category?' — '+esc(d.category):'')+'</div>';
   if(d.description)h+='<p dir="ltr" style="text-align:left">'+esc(d.description)+'</p>';
   h+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">';
-  h+='<div class="card-meta" style="flex:1;min-width:150px"><div class="cm-row"><span>موجودی Mouser</span><b>'+(d.stock>0?('<span style="color:var(--green)">✓ '+faNum(d.stock)+'</span>'):'<span style="color:var(--red)">✗ ناموجود</span>')+'</b></div></div>';
+  h+='<div class="card-meta" style="flex:1;min-width:150px"><div class="cm-row"><span>موجودی Mouser</span><b>'+(Number(d.stock)>0?('<span style="color:var(--green)">✓ '+esc(faNum(Number(d.stock)))+'</span>'):'<span style="color:var(--red)">✗ ناموجود</span>')+'</b></div></div>';
   if(d.price!=null)h+='<div class="card-meta" style="flex:1;min-width:150px"><div class="cm-row"><span>قیمت تکی</span><b dir="ltr">'+esc(mouserMoney(d.price,d.currency))+'</b></div>'+'</div>';
   h+='</div></div></div>';
   h+='<div class="bkp-sec"><div class="bkp-sec-t">📋 مشخصات</div><div class="card-meta">';
@@ -19026,7 +19138,7 @@ function mouserPartHTML(p,d){
   if(d.restriction)row('محدودیت فروش',d.restriction);
   (d.attributes||[]).forEach(a=>row(a.AttributeName,(a.AttributeValue||'')+(a.AttributeCost?' — '+a.AttributeCost:'')));
   (d.alternatePackagings||[]).forEach(a=>row('بسته‌بندی جایگزین',a.APMfrPN||''));
-  (d.onOrder||[]).forEach(o=>row('موجودی در راه',faNum(o.Quantity||0)+' عدد — '+String(o.Date||'').slice(0,10)));
+  (d.onOrder||[]).forEach(o=>row('موجودی در راه',faNum(Number(o.Quantity)||0)+' عدد — '+String(o.Date||'').slice(0,10)));
   (d.tradeCompliance||[]).forEach(c=>row(c.ComplianceName,c.ComplianceValue));
   (d.compliance||[]).forEach(c=>row(c.ComplianceName,c.ComplianceValue));
   (d.infoMessages||[]).forEach(m=>row('پیام Mouser',m));
@@ -19034,16 +19146,16 @@ function mouserPartHTML(p,d){
   if((d.priceBreaks||[]).length){
     h+='<div class="bkp-sec"><div class="bkp-sec-t">💲 قیمت پلکانی ('+esc(d.currency||'')+')</div><div class="card-meta">';
     d.priceBreaks.forEach(b=>{
-      h+='<div class="cm-row"><span>'+faNum(b.qty)+' عدد به بالا</span><b dir="ltr">'+esc(mouserMoney(b.price,b.currency))+'</b>'+'</div>';
+      h+='<div class="cm-row"><span>'+esc(faNum(Number(b.qty)||0))+' عدد به بالا</span><b dir="ltr">'+esc(mouserMoney(b.price,b.currency))+'</b>'+'</div>';
     });
     h+='</div></div>';
   }
   h+='<div style="display:flex;gap:8px;flex-wrap:wrap">';
   if(d.dataSheetUrl)h+='<button class="primary" onclick="mouserDownloadDatasheet(\''+esc(jsStr(d.dataSheetUrl))+'\')">📄 دانلود دیتاشیت</button>';
-  if(d.imagePath&&permWarehouseFull())h+='<button onclick="mouserSaveImage(\''+esc(jsStr(p.id))+'\',this)">🖼️ ذخیره عکس در قطعه</button>';
-  if(d.productDetailUrl)h+='<a href="'+esc(d.productDetailUrl)+'" target="_blank" rel="noopener"><button type="button">🔗 صفحه قطعه در Mouser</button></a>';
+  if(d.imagePath&&permWarehouseFull()&&ui.editMode)h+='<button onclick="mouserSaveImage(\''+esc(jsStr(p.id))+'\',this)">🖼️ ذخیره عکس در قطعه</button>';
+  if(mouserSafeHref(d.productDetailUrl))h+='<a href="'+esc(mouserSafeHref(d.productDetailUrl))+'" target="_blank" rel="noopener"><button type="button">🔗 صفحه قطعه در Mouser</button></a>';
   h+='</div>';
-  if(d.fetchedAt)h+='<p class="bkp-hint">دریافت‌شده در '+esc(String(d.fetchedAt).slice(0,16).replace('T',' '))+' — قیمت و موجودی امروز (ساعت تهران) در کش روزانهٔ سرور است و برای همهٔ کاربران بدون فراخوانی تازه نمایش داده می‌شود.</p>';
+  if(d.fetchedAt)h+='<p class="bkp-hint">دریافت‌شده در '+esc(mouserFetchedTehran(d.fetchedAt))+' (ساعت تهران) — قیمت و موجودی امروز (ساعت تهران) در کش روزانهٔ سرور است و برای همهٔ کاربران بدون فراخوانی تازه نمایش داده می‌شود.</p>';
   return h;
 }
 async function mouserSaveImage(partId,btn){
@@ -19053,7 +19165,7 @@ async function mouserSaveImage(partId,btn){
   try{
     const r=await partImgRequest('/api/mouser/image',{method:'POST',headers:Object.assign(partImgHeaders(),{'Content-Type':'application/json'}),body:JSON.stringify({partId:partId,url:p.imgLink2||'',mpn:mouserIdentity(p).mpn,manufacturer:mouserIdentity(p).manufacturer})});
     let d={};try{d=await r.json();}catch(e){}
-    if(!r.ok){if(btn)btn.disabled=false;toast(((d&&d.detail)||'دانلود عکس ممکن نشد')+'','err');return;}
+    if(!r.ok){if(btn)btn.disabled=false;toast(mouserErrText(d,r.status),'err');return;}
     delete PART_IMG_MISSING[partId];PART_IMG_BUST[partId]=(PART_IMG_BUST[partId]||0)+1;partImgDropCache(partId);
     if(btn)btn.textContent='✅ عکس در قطعه ذخیره شد';
     toast('عکس Mouser در قطعه ذخیره شد','ok');
@@ -19066,8 +19178,8 @@ async function mouserDownloadDatasheet(url){
     const r=await partImgRequest('/api/mouser/datasheet?url='+encodeURIComponent(url));
     if(!r.ok){
       let d={};try{d=await r.json();}catch(e){}
-      toast(((d&&d.detail)||'دانلود دیتاشیت ممکن نشد')+'','err');
-      window.open(url,'_blank','noopener');
+      toast(mouserErrText(d,r.status),'err');
+      if(mouserSafeHref(url))window.open(url,'_blank','noopener');
       return;
     }
     const blob=await r.blob();
