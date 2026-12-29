@@ -1,5 +1,5 @@
 ; ============================================================================
-; Inventory Project 3.8.34 -- Inno Setup 6/7 installer script
+; Inventory Project 3.8.35 -- Inno Setup 6/7 installer script
 ; ============================================================================
 ; WHAT THIS IS
 ;   Per-user SELF-CONTAINED installer for Inventory Project (FastAPI +
@@ -193,12 +193,12 @@
 ;     different from the Web App / PWA icon.
 ;
 ; BUILD: tools\build\build_windows.bat  (ISCC.exe, Inno Setup 6.7.4 or 7.1.1)
-;   Output: tools\build\output\InventoryProject-Setup-3.8.34.exe
+;   Output: tools\build\output\InventoryProject-Setup-3.8.35.exe
 ;   This .iss is NOT compiled on Linux -- ISCC.exe is Windows-only.
 ; ============================================================================
 
 #ifndef AppVersion
-  #define AppVersion "3.8.34"
+  #define AppVersion "3.8.35"
 #endif
 
 ; ShipDatabase=1 (development default): the installer carries a snapshot of
