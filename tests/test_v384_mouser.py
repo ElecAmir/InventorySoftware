@@ -95,12 +95,15 @@ def test_batch_lookup(client, admin_h, monkeypatch):
         calls.append(pn)
         return [PART]
     monkeypatch.setattr(main, "_mouser_search", fake_search)
+    with main.SessionLocal() as db:  # v3.8.35: start from a cold daily cache
+        db.query(main.MouserDailyCache).delete(synchronize_session=False)
+        db.commit()
     items = [{"id": "p%d" % i, "url": URL} for i in range(12)]
     r = client.post("/api/mouser/batch", auth=ADMIN, headers=admin_h,
                     json={"items": items})
     assert r.status_code == 200, r.text
     assert len(r.json()["results"]) == 12
-    assert len(calls) == 2  # 10 + 2 pipe-separated
+    assert len(calls) == 1  # v3.8.35: identical identities fetch once
 
 
 def test_pick_never_falls_back_to_first_result():
