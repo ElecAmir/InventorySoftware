@@ -62,6 +62,7 @@ def env(monkeypatch):
     main.migrate_database()
     main._MOUSER_RATE.clear()
     main._MOUSER_CALL_TIMES.clear()
+    main._MOUSER_CLEANUP_DATE[0] = ""
     with main.SessionLocal() as db:
         db.query(main.MouserDailyCache).delete(
             synchronize_session=False)
@@ -178,6 +179,6 @@ def test_config_still_admin_only_and_frontend_contract(env):
     assert "function mouserAutoPage" in INDEX
     assert "mouserAutoPage(_mpage" in INDEX
     assert "mouserAutoPage(pageRows" in INDEX
-    assert "permWarehouseFull())h+='<button onclick=\"mouserSaveImage" \
+    assert "permWarehouseFull()&&ui.editMode)h+='<button onclick=\"mouserSaveImage" \
         in INDEX
     assert "function mouserFresh" in INDEX
