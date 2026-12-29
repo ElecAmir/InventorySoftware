@@ -2334,7 +2334,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.33</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.34</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -24237,6 +24237,8 @@ function updPrepare(){
 }
 function updDownloadScript(){
   if(!updAdmin()||!UPD.status||!UPD.status.preparedTag)return;
+  /* v3.8.34: never hand out a superseded version's script. */
+  if(UPD.status.latestTag&&UPD.status.preparedTag!==UPD.status.latestTag)return;
   var tag=UPD.status.preparedTag;
   var xhr=new XMLHttpRequest();
   xhr.open('GET','/api/update/script/'+encodeURIComponent(tag),true);
@@ -24352,8 +24354,12 @@ function updOpen(){
     });
     hist+='</tbody></table>';
   }
-  var stage=st.preparedTag?2:(st.available?1:0);
-  var heroT=st.preparedTag?'✅ آپدیت آمادهٔ نصب است':(st.available?'🚀 نسخهٔ جدید موجود است':'🛰️ آپدیت نرم‌افزار');
+  /* v3.8.34: a prepared installer counts only for the exact latest
+     tag; a skipped version's script must not hide the download
+     button of the newer release. */
+  var preparedCurrent=!!(st.preparedTag&&st.preparedTag===st.latestTag);
+  var stage=preparedCurrent?2:(st.available?1:0);
+  var heroT=preparedCurrent?'✅ آپدیت آمادهٔ نصب است':(st.available?'🚀 نسخهٔ جدید موجود است':'🛰️ آپدیت نرم‌افزار');
   var heroS=updStatusText(st)+(st.lastCheckAt?' — آخرین بررسی: '+fmtTime(st.lastCheckAt):'');
   var chips='';
   if(st.latestPublished)chips+='<span class="upd-chip">📅 انتشار: '+fmtTime(st.latestPublished)+'</span>';
@@ -24363,8 +24369,8 @@ function updOpen(){
   if(st.repoUrl)chips+='<span class="upd-chip">🐙 مخزن: <b>'+esc(updRepoName(st.repoUrl))+'</b></span>';
   var notes=st.latestNotes?('<div class="upd-sec-t">📝 توضیحات نسخهٔ '+(st.latestVersion?esc(st.latestVersion):'جدید')+'</div><div class="upd-notes">'+updMd(st.latestNotes)+'</div>'):'';
   var actions='<button onclick="updCheck()">↻ بررسی آپدیت</button>';
-  if(st.available&&!st.preparedTag)actions+='<button class="primary" onclick="updPrepare()">⬇ دانلود آپدیت</button>';
-  if(st.preparedTag)actions+='<button class="primary" onclick="updDownloadScript()">📜 دانلود دوبارهٔ اسکریپت نصب</button>';
+  if(st.available&&!preparedCurrent)actions+='<button class="primary" onclick="updPrepare()">⬇ دانلود آپدیت</button>';
+  if(preparedCurrent)actions+='<button class="primary" onclick="updDownloadScript()">📜 دانلود دوبارهٔ اسکریپت نصب</button>';
   var updBody=''
     +'<div class="upd-hero"><div class="upd-hero-ico">🚀</div><div><div class="upd-hero-t">'+heroT+'</div><div class="upd-hero-s"><span id="updStStatus" class="'+(st.available?'upd-new':'upd-ok')+'">'+heroS+'</span></div></div></div>'
     +updStepsHtml(stage)
