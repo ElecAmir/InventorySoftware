@@ -14122,6 +14122,25 @@ def _release_info(release, repo):
             "repo": repo}
 
 
+def _supersede_prepared(row, latest_tag):
+    """Drop a prepared installer that is not for `latest_tag`.
+
+    v3.8.34: skipping a release pinned the updater to it — the prepared
+    3.8.32 installer survived the check that found 3.8.33, and the UI
+    then offered only re-downloading the old script. A prepared
+    installer is only valid for the exact release it was built for;
+    any other latest tag (newer release, or none) supersedes it.
+    """
+    prepared = (getattr(row, "prepared_tag", "") or "").strip()
+    if not prepared:
+        return
+    if latest_tag and prepared == _safe_tag(latest_tag):
+        return
+    _delete_stale_prepared_bat(row)
+    row.prepared_tag = ""
+    row.prepared_file = ""
+
+
 def _perform_update_check(db, force=False, actor="system"):
     """Never raises to the caller: offline / bad repo / an oversized
     reply is a stored status (A17: _http_get raises HTTPException 413
@@ -14142,9 +14161,13 @@ def _perform_update_check(db, force=False, actor="system"):
     # Ask GitHub only whether the release moved; an unchanged ETag answers
     # from the stored result instead of resending the whole release.
     cond = {}
-    if cached.get("etag"):
+    # v3.8.34: a forced (manual) check must read the release GitHub
+    # reports *now*, never a conditional 304 against the release seen
+    # last time — skipping a version must move on to the newest one.
+    # The auto-check keeps the ETag shortcut.
+    if not force and cached.get("etag"):
         cond["If-None-Match"] = cached["etag"]
-    if cached.get("modified"):
+    if not force and cached.get("modified"):
         cond["If-Modified-Since"] = cached["modified"]
     meta = {}
     try:
@@ -14163,13 +14186,11 @@ def _perform_update_check(db, force=False, actor="system"):
             # from the last full fetch still stands: keep its error
             # instead of reporting a clean check (A18).
             row.last_error = str(((cached.get("info") or {}).get("manifest_error") or ""))
-            if row.last_status == "current":
-                # A19: the release is no longer newer than the installed
-                # one, so a previously prepared installer is stale and
-                # must stop being offered.
-                _delete_stale_prepared_bat(row)
-                row.prepared_tag = ""
-                row.prepared_file = ""
+            # A19 + v3.8.34: a prepared installer for anything but the
+            # stored latest release is stale (installed version caught
+            # up, or a newer release superseded the prepared one).
+            _supersede_prepared(
+                row, row.latest_tag if row.last_status == "available" else "")
             db.commit()
             return _update_config_payload(db)
         release = json.loads(raw.decode("utf-8"))
@@ -14221,13 +14242,11 @@ def _perform_update_check(db, force=False, actor="system"):
     row.latest_asset = info["asset"] if newer else ""
     row.latest_size = info["size"] if newer else 0
     row.latest_published = info["published"] if newer else ""
-    if not newer:
-        # A19: installed version caught up with the release — a
-        # previously prepared installer is stale, stop offering it.
-        # (The repo-change path already clears it via _reset_update_result.)
-        _delete_stale_prepared_bat(row)
-        row.prepared_tag = ""
-        row.prepared_file = ""
+    # A19 + v3.8.34: a prepared installer survives only while it is for
+    # the exact release GitHub now reports as latest. Installed version
+    # catching up clears it, and so does a newer release superseding a
+    # skipped one (prepared 3.8.32, latest now 3.8.33).
+    _supersede_prepared(row, info["tag"] if newer else "")
     if newer and info["tag"] and row.last_notified_tag != info["tag"]:
         row.last_notified_tag = info["tag"]
         _add_update_history(db, actor, info["version"], info["tag"], "available",
@@ -14424,6 +14443,12 @@ def prepare_update(db: Session = Depends(get_db), admin: AuthUser = Depends(requ
 @app.get("/api/update/script/{tag}")
 def download_update_script(tag: str, db: Session = Depends(get_db),
                            admin: AuthUser = Depends(require_admin)):
+    # v3.8.34: only the currently prepared installer's script may be
+    # downloaded; a superseded version's leftover .bat must not be
+    # served by exact tag.
+    row = _update_config_row(db)
+    if _safe_tag(tag) != (row.prepared_tag or ""):
+        raise HTTPException(status_code=404, detail="اسکریپت نصب پیدا نشد")
     path = os.path.join(_UPDATE_DIR, "install-%s.bat" % _safe_tag(tag))
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="اسکریپت نصب پیدا نشد")
