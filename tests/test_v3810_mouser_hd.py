@@ -62,6 +62,12 @@ def _fake_urlopen(monkeypatch, behaviour, seen):
             raise result
         return _Resp(result)
     monkeypatch.setattr(urllib.request, "urlopen", fake)
+    # v3.8.36: _mouser_fetch uses a redirect-validating opener
+    class _Opener:
+        def open(self, req, timeout=None):
+            return fake(req, timeout=timeout)
+    monkeypatch.setattr(urllib.request, "build_opener",
+                        lambda *a, **k: _Opener())
 
 
 # ---- HD derivation ----------------------------------------------------
