@@ -327,7 +327,14 @@ def _startup_time_sync_thread():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # seed on startup
+    # Persisted clock offset first: migrate_database() deletes
+    # yesterday's Mouser cache by Tehran date, which must be computed
+    # with the corrected clock, not the raw (possibly broken-RTC) one.
+    try:
+        with SessionLocal() as db:
+            _load_time_offset(db)
+    except Exception:
+        pass  # fresh DB: server_time table does not exist yet
     migrate_database()
     with SessionLocal() as db:
         seed_data(db)
@@ -4897,6 +4904,8 @@ _PARTS_EXPORT_ALL_COLUMNS = [
     ("note", "یادداشت"),
     ("imgLink", "لینک LCSC"),
     ("imgLink2", "لینک دوم"),
+    ("mouserPrice", "قیمت Mouser"),
+    ("mouserStock", "موجودی در Mouser"),
 ]
 _PARTS_EXPORT_KNOWN_KEYS = ({k for k, _ in _PARTS_EXPORT_ALL_COLUMNS}
                             | {"avail", "lastUse", "idle"})
@@ -4905,8 +4914,32 @@ _PARTS_EXPORT_COL_WIDTHS = {
     "available": 14, "reserved": 10, "unit": 10, "category": 24, "pallet": 16,
     "project": 20, "source": 16, "buyDate": 14, "price": 12, "lowMin": 10,
     "note": 30, "imgLink": 30, "imgLink2": 30, "lastUse": 18, "idle": 12,
-    "avail": 14,
+    "avail": 14, "mouserPrice": 16, "mouserStock": 16,
 }
+
+
+def _mouser_export_info(ctx, part):
+    """Today's (Tehran) Mouser info for a part: daily-cache row first,
+    then the part's own stored cache when it is still fresh today.
+    Yesterday's values never export as current."""
+    cache = ctx.get("mouser_cache") or {}
+    stored = part.get("mouser") if isinstance(part.get("mouser"), dict) \
+        else {}
+    mpn = (stored.get("manufacturerPartNumber")
+           or part.get("partNumber") or "")
+    mfr = stored.get("manufacturer") or ""
+    for key in (_mouser_cache_key(part.get("imgLink2") or "", mpn, mfr),
+                _mouser_cache_key("", mpn, mfr)):
+        if key in cache:
+            return cache[key]
+    fetched = str(stored.get("fetchedAt") or "")
+    try:
+        when = datetime.fromisoformat(fetched.replace("Z", ""))
+    except ValueError:
+        return None
+    if (when + TEHRAN_OFFSET).date().isoformat() != _mouser_tehran_date():
+        return None
+    return stored
 
 
 def _parts_export_cell(ctx, key, part):
@@ -4960,6 +4993,20 @@ def _parts_export_cell(ctx, key, part):
         return part.get("imgLink") or ""
     if key == "imgLink2":
         return part.get("imgLink2") or ""
+    if key in ("mouserPrice", "mouserStock"):
+        info = _mouser_export_info(ctx, part)
+        if not info:
+            return ""
+        if key == "mouserStock":
+            stock = info.get("stock")
+            return stock if isinstance(stock, (int, float)) else ""
+        price = info.get("price")
+        if not isinstance(price, (int, float)):
+            return ""
+        symbols = {"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
+        cur = str(info.get("currency") or "")
+        return "%s%s" % (symbols.get(cur, (cur + " ") if cur else ""),
+                         ("%.4f" % price).rstrip("0").rstrip("."))
     if key == "lastUse":
         base = ctx["idle_base"].get(pid)
         if base is None:
@@ -5189,9 +5236,17 @@ def export_parts_xlsx(payload: dict, db: Session = Depends(get_db),
         activity = _idle_activity_map(db)
         idle_base = {str(p.get("id")): _parts_export_idle_base(p, activity)
                      for p in parts}
+    mouser_cache = {}
+    if any(k in ("mouserPrice", "mouserStock") for k, _ in columns):
+        mouser_cache = _mouser_cache_get(
+            db, [row[0] for row in db.query(
+                MouserDailyCache.cache_key).filter(
+                    MouserDailyCache.tehran_date
+                    == _mouser_tehran_date()).all()])
     ctx = {"payload": data, "tree": tree, "pallets": pallets,
            "reserved": reserved, "available": available, "onhand": onhand,
            "idle_base": idle_base, "now": now,
+           "mouser_cache": mouser_cache,
            "qty_means_available": mode == "visible" and view != "low"}
     rows = [[_parts_export_cell(ctx, key, part) for key, _ in columns]
             for part in parts]
@@ -16395,7 +16450,7 @@ def _get_mouser_config(db: Session) -> MouserConfig:
 
 def _mouser_masked(key: str) -> str:
     key = (key or "").strip()
-    if len(key) <= 8:
+    if len(key) <= 12:
         return "••••" if key else ""
     return key[:4] + "••••••••" + key[-4:]
 
@@ -16412,6 +16467,39 @@ def _mouser_config_view(cfg: MouserConfig) -> dict:
     }
 
 
+def _mouser_host_ok(host: str) -> bool:
+    """True only when Mouser is the registrable domain label.
+
+    mouser.com, www.mouser.com, eu.mouser.com, mouser.de and
+    www.mouser.co.uk pass; mouser.evil.com and evil-mouser.com do
+    not. The old `"mouser" in host.split(".")` check accepted
+    mouser.evil.com, which made the datasheet proxy an SSRF oracle
+    for any attacker-registered mouser.<anything> host (v3.8.36)."""
+    labels = [x for x in (host or "").lower().strip(".").split(".") if x]
+    if len(labels) < 2:
+        return False
+    if labels[-2] == "mouser":
+        return True
+    return (len(labels) >= 3 and labels[-3] == "mouser"
+            and labels[-2] in ("co", "com", "org", "net", "ac")
+            and len(labels[-1]) == 2)
+
+
+def _mouser_url_ok(url: str, path_prefix: str = "") -> bool:
+    """https URL on a real Mouser host, no credentials, no odd port."""
+    try:
+        parsed = urllib.parse.urlparse(url or "")
+        port = parsed.port
+    except Exception:
+        return False
+    return (parsed.scheme == "https"
+            and _mouser_host_ok(parsed.hostname or "")
+            and not parsed.username and not parsed.password
+            and port in (None, 443)
+            and (not path_prefix
+                 or parsed.path.startswith(path_prefix)))
+
+
 def _mouser_search(api_key: str, part_number: str) -> list:
     """One SearchByPartNumber call; returns the Parts list.
 
@@ -16425,22 +16513,30 @@ def _mouser_search(api_key: str, part_number: str) -> list:
         "mouserPartNumber": part_number,
         "partSearchOptions": "Exact"}}).encode("utf-8")
     req = urllib.request.Request(
-        _MOUSER_API + "?apiKey=" + urllib.parse.quote(api_key),
+        _MOUSER_API + "?apiKey=" + urllib.parse.quote(api_key, safe=""),
         data=body,
         headers={"Content-Type": "application/json",
                  "Accept": "application/json",
                  "User-Agent": "InventoryProject"})
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            raw = resp.read().decode("utf-8", "replace")
-        data = json.loads(raw)
+            raw_bytes = resp.read(2_000_001)
+        if len(raw_bytes) > 2_000_000:
+            raise HTTPException(status_code=502, detail=_MOUSER_BLOCKED)
+        data = json.loads(raw_bytes.decode("utf-8", "replace"))
+        if not isinstance(data, dict):
+            raise HTTPException(status_code=502, detail=_MOUSER_BLOCKED)
     except urllib.error.HTTPError as exc:
         # Never read/forward the body: a 403 here is Akamai's HTML
         # "Access Denied" page (no VPN), not user-actionable text.
         if exc.code == 401:
             detail = _MOUSER_BAD_KEY
         elif exc.code == 429:
-            detail = _MOUSER_RATE
+            raise HTTPException(status_code=429, detail=_MOUSER_RATE)
+        elif exc.code == 400:
+            raise HTTPException(
+                status_code=400,
+                detail="شماره قطعه برای جستجو در Mouser معتبر نیست")
         else:
             detail = _MOUSER_BLOCKED
         raise HTTPException(status_code=502, detail=detail)
@@ -16454,6 +16550,9 @@ def _mouser_search(api_key: str, part_number: str) -> list:
         # Classify from the API text internally; never show it raw.
         msg = " ".join(str(e.get("Message") or "") for e in errors
                        if isinstance(e, dict)).lower()
+        if any(w in msg for w in ("no result", "not found",
+                                  "no matching")):
+            return []
         if any(w in msg for w in ("api key", "apikey", "unauthor",
                                   "invalid key", "authentication")):
             detail = _MOUSER_BAD_KEY
@@ -16463,7 +16562,10 @@ def _mouser_search(api_key: str, part_number: str) -> list:
         else:
             detail = _MOUSER_BLOCKED
         raise HTTPException(status_code=502, detail=detail)
-    return ((data.get("SearchResults") or {}).get("Parts")) or []
+    parts = ((data.get("SearchResults") or {}).get("Parts")) or []
+    if not isinstance(parts, list):
+        return []
+    return [x for x in parts if isinstance(x, dict)]
 
 
 def _mouser_parse_link(url: str):
@@ -16473,7 +16575,7 @@ def _mouser_parse_link(url: str):
     except Exception:
         return "", ""
     host = (parsed.hostname or "").lower()
-    if "mouser" not in host.split("."):
+    if not _mouser_host_ok(host):
         return "", ""
     seg = [urllib.parse.unquote(x) for x in parsed.path.split("/") if x]
     # /en/ProductDetail/<Manufacturer>/<MPN>
@@ -16503,8 +16605,9 @@ def _mouser_pick(parts: list, url: str, mpn: str, manufacturer: str):
                 return part
             # Same product page under another locale/host or with a
             # different qs: the manufacturer/MPN path segments match.
-            if link_mpn and _mouser_parse_link(part_url) == \
-                    (link_mfr, link_mpn):
+            got_mfr, got_mpn = _mouser_parse_link(part_url)
+            if link_mpn and got_mpn.lower() == link_mpn.lower() \
+                    and got_mfr.lower() == link_mfr.lower():
                 return part
     mpn_l = (mpn or "").strip().lower()
     if not mpn_l:
@@ -16524,72 +16627,130 @@ def _mouser_pick(parts: list, url: str, mpn: str, manufacturer: str):
         b = _aliases.get(_skel(part_mfr), _skel(part_mfr))
         if not a or not b:
             return False
-        if a == b:
-            return True
-        # One name is a prefix of the other only when the shorter is
-        # a real name (>=4 chars): "ON" must not match "onsemi".
-        short, long = (a, b) if len(a) < len(b) else (b, a)
-        return len(short) >= 4 and long.startswith(short)
-    for part in parts:
-        if (part.get("ManufacturerPartNumber") or "").lower() == mpn_l \
-                and mfr_s and _mfr_match(part.get("Manufacturer")):
-            return part
-    if not mfr_s:
-        for part in parts:
-            if (part.get("ManufacturerPartNumber") or "").lower() == mpn_l:
-                return part
-    for part in parts:
-        if (part.get("MouserPartNumber") or "").lower() == mpn_l \
-                and (not mfr_s or _mfr_match(part.get("Manufacturer"))):
-            return part
-    return None
+        # Exact skeleton/alias only: prefix matching let "Micro"
+        # claim Microchip parts (v3.8.36 audit).
+        return a == b
+    def _one(matches):
+        """The single distinct Mouser part among matches, else None.
+
+        Several exact-MPN results (different manufacturers, or
+        packaging variants with different Mouser numbers/prices) are
+        ambiguous identity: picking the first silently caches one
+        variant's price/stock onto the part. A saved link (handled
+        above) is the way to disambiguate (v3.8.36)."""
+        distinct = {}
+        for part in matches:
+            distinct[(part.get("MouserPartNumber") or "").lower()
+                     or id(part)] = part
+        return next(iter(distinct.values())) if len(distinct) == 1 \
+            else None
+    if mfr_s:
+        hit = _one([part for part in parts
+                    if (part.get("ManufacturerPartNumber") or "").lower()
+                    == mpn_l and _mfr_match(part.get("Manufacturer"))])
+        if hit is not None:
+            return hit
+    else:
+        hit = _one([part for part in parts
+                    if (part.get("ManufacturerPartNumber") or "").lower()
+                    == mpn_l])
+        if hit is not None:
+            return hit
+    return _one([part for part in parts
+                 if (part.get("MouserPartNumber") or "").lower() == mpn_l
+                 and (not mfr_s
+                      or _mfr_match(part.get("Manufacturer")))])
+
+
+def _mouser_num(value):
+    """Finite non-negative float, else None (NaN/Inf/negative/garbage
+    from the API must never reach the UI, the cache or JSON output —
+    json.dumps(NaN) produces invalid JSON the browser rejects)."""
+    import math
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) and num >= 0 else None
+
+
+def _mouser_str(value, cap=1000):
+    return str(value)[:cap] if isinstance(value, (str, int, float)) \
+        and not isinstance(value, bool) else ""
+
+
+def _mouser_dict_list(value, cap=100):
+    if not isinstance(value, list):
+        return []
+    out = []
+    for item in value[:cap]:
+        if isinstance(item, dict):
+            out.append({str(k)[:80]: _mouser_str(v, 500)
+                        for k, v in item.items()})
+        elif isinstance(item, (str, int, float)):
+            out.append(_mouser_str(item, 500))
+    return out
 
 
 def _mouser_normalize(part: dict) -> dict:
+    if not isinstance(part, dict):
+        part = {}
     breaks = []
     for b in part.get("PriceBreaks") or []:
-        breaks.append({"qty": b.get("Quantity"),
-                       "price": b.get("RawPrice"),
-                       "priceText": b.get("Price") or "",
-                       "currency": b.get("Currency") or ""})
+        if not isinstance(b, dict):
+            continue
+        price = _mouser_num(b.get("RawPrice"))
+        qty = _mouser_num(b.get("Quantity"))
+        breaks.append({"qty": int(qty) if qty else None,
+                       "price": price,
+                       "priceText": _mouser_str(b.get("Price"), 60),
+                       "currency": _mouser_str(b.get("Currency"), 12)})
+    breaks = [b for b in breaks if b["price"] is not None]
+    breaks.sort(key=lambda b: (b["qty"] is None, b["qty"] or 0))
     currency = breaks[0]["currency"] if breaks else ""
-    stock = part.get("AvailabilityInStock")
-    try:
-        stock_n = int(str(stock).replace(",", "")) if stock else 0
-    except ValueError:
-        stock_n = 0
+    if currency:
+        breaks = [b for b in breaks
+                  if not b["currency"] or b["currency"] == currency]
+    stock_num = _mouser_num(
+        str(part.get("AvailabilityInStock") or "").replace(",", ""))
+    def _safe_url(value):
+        url = _mouser_str(value, 2000)
+        return url if _mouser_url_ok(url) else ""
+    weight = part.get("UnitWeightKg")
     return {
-        "mouserPartNumber": part.get("MouserPartNumber") or "",
+        "mouserPartNumber": _mouser_str(part.get("MouserPartNumber"), 200),
         "manufacturerPartNumber":
-            part.get("ManufacturerPartNumber") or "",
-        "manufacturer": part.get("Manufacturer") or "",
-        "description": part.get("Description") or "",
-        "category": part.get("Category") or "",
-        "availability": part.get("Availability") or "",
-        "stock": stock_n,
-        "factoryStock": part.get("FactoryStock") or "",
-        "onOrder": part.get("AvailabilityOnOrder") or [],
-        "leadTime": part.get("LeadTime") or "",
-        "lifecycle": part.get("LifecycleStatus") or "",
-        "rohs": part.get("ROHSStatus") or "",
-        "min": part.get("Min") or "",
-        "mult": part.get("Mult") or "",
+            _mouser_str(part.get("ManufacturerPartNumber"), 200),
+        "manufacturer": _mouser_str(part.get("Manufacturer"), 200),
+        "description": _mouser_str(part.get("Description")),
+        "category": _mouser_str(part.get("Category"), 300),
+        "availability": _mouser_str(part.get("Availability"), 300),
+        "stock": int(stock_num) if stock_num is not None else 0,
+        "factoryStock": _mouser_str(part.get("FactoryStock"), 100),
+        "onOrder": _mouser_dict_list(part.get("AvailabilityOnOrder")),
+        "leadTime": _mouser_str(part.get("LeadTime"), 100),
+        "lifecycle": _mouser_str(part.get("LifecycleStatus"), 100),
+        "rohs": _mouser_str(part.get("ROHSStatus"), 100),
+        "min": _mouser_str(part.get("Min"), 50),
+        "mult": _mouser_str(part.get("Mult"), 50),
         "priceBreaks": breaks,
         "price": breaks[0]["price"] if breaks else None,
         "currency": currency,
-        "imagePath": part.get("ImagePath") or "",
-        "dataSheetUrl": part.get("DataSheetUrl") or "",
-        "productDetailUrl": part.get("ProductDetailUrl") or "",
-        "attributes": part.get("ProductAttributes") or [],
-        "alternatePackagings": part.get("AlternatePackagings") or [],
-        "suggestedReplacement": part.get("SuggestedReplacement") or "",
-        "unitWeightKg": (part.get("UnitWeightKg") or {}).get("UnitWeight"),
-        "compliance": part.get("ProductCompliance") or [],
-        "tradeCompliance": part.get("TradeCompliance") or [],
-        "infoMessages": part.get("InfoMessages") or [],
-        "restriction": part.get("RestrictionMessage") or "",
+        "imagePath": _safe_url(part.get("ImagePath")),
+        "dataSheetUrl": _safe_url(part.get("DataSheetUrl")),
+        "productDetailUrl": _safe_url(part.get("ProductDetailUrl")),
+        "attributes": _mouser_dict_list(part.get("ProductAttributes")),
+        "alternatePackagings":
+            _mouser_dict_list(part.get("AlternatePackagings")),
+        "suggestedReplacement":
+            _mouser_str(part.get("SuggestedReplacement"), 200),
+        "unitWeightKg": _mouser_num(
+            weight.get("UnitWeight") if isinstance(weight, dict) else None),
+        "compliance": _mouser_dict_list(part.get("ProductCompliance")),
+        "tradeCompliance": _mouser_dict_list(part.get("TradeCompliance")),
+        "infoMessages": _mouser_dict_list(part.get("InfoMessages")),
+        "restriction": _mouser_str(part.get("RestrictionMessage"), 500),
     }
-
 
 @app.get("/api/mouser/config")
 def mouser_config(db: Session = Depends(get_db),
@@ -16602,9 +16763,28 @@ def mouser_config_save(payload: dict, db: Session = Depends(get_db),
                        admin: AuthUser = Depends(require_admin)):
     cfg = _get_mouser_config(db)
     payload = payload or {}
-    if "apiKey" in payload:
+    if payload.get("clearKey"):
+        cfg.api_key = ""
+        cfg.currency_seen = ""
+        cfg.last_test_ok = False
+        cfg.last_test_at = None
+        cfg.last_test_error = ""
+        # Data fetched under the old account must not outlive it.
+        db.query(MouserDailyCache).delete(synchronize_session=False)
+    elif "apiKey" in payload:
         key = str(payload.get("apiKey") or "").strip()
         if key:
+            if len(key) > 200 or "•" in key or any(
+                    c.isspace() or ord(c) < 32 for c in key):
+                raise HTTPException(status_code=400,
+                                    detail="کلید API معتبر نیست")
+            if key != (cfg.api_key or ""):
+                db.query(MouserDailyCache).delete(
+                    synchronize_session=False)
+                cfg.currency_seen = ""
+                cfg.last_test_ok = False
+                cfg.last_test_at = None
+                cfg.last_test_error = ""
             cfg.api_key = key
     cfg.updated_at = datetime.utcnow()
     db.commit()
@@ -16620,8 +16800,15 @@ def mouser_test(payload: dict = None, db: Session = Depends(get_db),
         or (cfg.api_key or "").strip()
     if not key:
         raise HTTPException(status_code=400, detail=_MOUSER_NO_KEY)
+    require_clock_ok(db)
+    _mouser_rate_gate(admin.username if admin else "", 10, "test")
+    _mouser_pace()
     try:
-        parts = _mouser_search(key, "2N7002")
+        _mouser_fetch_lock_acquire()
+        try:
+            parts = _mouser_search(key, "2N7002")
+        finally:
+            _MOUSER_FETCH_LOCK.release()
     except HTTPException as exc:
         cfg.last_test_ok = False
         cfg.last_test_at = datetime.utcnow()
@@ -16645,9 +16832,13 @@ _MOUSER_RATE = {}
 _MOUSER_CALL_TIMES = []
 import threading as _mouser_threading
 _MOUSER_FETCH_LOCK = _mouser_threading.Lock()
+_MOUSER_PACE_LOCK = _mouser_threading.Lock()
 
 
-def _mouser_rate_gate(username, limit):
+_MOUSER_RATE_LOCK = _mouser_threading.Lock()
+
+
+def _mouser_rate_gate(username, limit, bucket="fetch"):
     """Any logged-in user may spend Mouser quota (v3.8.35, his decision:
     preview users included) — the daily cache, not a role gate, is what
     protects the quota. Per-user rate limit still applies. Config/test
@@ -16656,27 +16847,52 @@ def _mouser_rate_gate(username, limit):
         return  # direct internal call; HTTP layer always passes a user
     import time as _time
     now = _time.monotonic()
-    hits = [t for t in _MOUSER_RATE.get(username, []) if now - t < 60]
-    if len(hits) >= limit:
-        raise HTTPException(
-            status_code=429,
-            detail="استعلام‌های Mouser بیش از حد سریع است؛ یک دقیقه صبر کنید")
-    hits.append(now)
-    _MOUSER_RATE[username] = hits
+    key = (username, bucket)
+    with _MOUSER_RATE_LOCK:
+        hits = [t for t in _MOUSER_RATE.get(key, []) if now - t < 60]
+        if len(hits) >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail="استعلام‌های Mouser بیش از حد سریع است؛ "
+                       "یک دقیقه صبر کنید")
+        hits.append(now)
+        _MOUSER_RATE[key] = hits
+        if len(_MOUSER_RATE) > 500:  # bound memory across accounts
+            for stale in [k for k, v in _MOUSER_RATE.items()
+                          if not v or now - v[-1] >= 60]:
+                _MOUSER_RATE.pop(stale, None)
 
 
 def _mouser_pace():
-    """Stay under Mouser's 30 calls/minute across ALL users: wait for
-    the oldest call in the window to age out instead of earning a 429."""
+    """Reserve a slot under Mouser's 30 calls/minute across ALL
+    users and sleep until it arrives. Callers pace BEFORE taking the
+    fetch lock, so a queued batch never sleeps while holding it and
+    other users' cached/chunk work can interleave (v3.8.36)."""
     import time as _time
-    while True:
+    with _MOUSER_PACE_LOCK:
         now = _time.monotonic()
         _MOUSER_CALL_TIMES[:] = [t for t in _MOUSER_CALL_TIMES
-                                 if now - t < 60]
-        if len(_MOUSER_CALL_TIMES) < 30:
-            _MOUSER_CALL_TIMES.append(now)
-            return
-        _time.sleep(max(0.05, 60 - (now - _MOUSER_CALL_TIMES[0])))
+                                 if now - t < 120]
+        recent = [t for t in _MOUSER_CALL_TIMES if t <= now
+                  and now - t < 60]
+        future = [t for t in _MOUSER_CALL_TIMES if t > now]
+        if len(recent) + len(future) < 30:
+            slot = now
+        else:
+            window = sorted(recent + future)
+            slot = window[-30] + 60
+        _MOUSER_CALL_TIMES.append(slot)
+        wait = max(0.0, slot - now)
+    if wait:
+        _time.sleep(wait)
+
+
+def _mouser_fetch_lock_acquire():
+    if not _MOUSER_FETCH_LOCK.acquire(timeout=30):
+        raise HTTPException(
+            status_code=429,
+            detail="استعلام Mouser دیگری در حال انجام است؛ "
+                   "چند لحظه صبر کنید و دوباره تلاش کنید")
 
 
 def _mouser_tehran_date() -> str:
@@ -16690,19 +16906,53 @@ def _mouser_cache_key(url, mpn, manufacturer) -> str:
     link_mfr, link_mpn = _mouser_parse_link(url or "")
     if link_mpn:
         mpn, manufacturer = link_mpn, link_mfr
-    def _skel(v):
-        return "".join(ch for ch in (v or "").lower() if ch.isalnum())
-    return _skel(mpn) + "|" + _skel(manufacturer)
+    # Punctuation is identity in an MPN: ABC-123 and ABC123 are
+    # different parts and must never share a cache row (the old
+    # alphanumeric skeleton collided them). Only case/whitespace is
+    # normalised, matching _mouser_pick's exact comparison.
+    mpn_key = "".join((mpn or "").lower().split())
+    mfr_skel = "".join(ch for ch in (manufacturer or "").lower()
+                       if ch.isalnum())
+    aliases = {"ti": "texasinstruments",
+               "texasinstrumentsinc": "texasinstruments",
+               "st": "stmicroelectronics",
+               "stmicro": "stmicroelectronics",
+               "onsemiconductor": "onsemi",
+               "nxpsemiconductors": "nxp",
+               "microchiptechnology": "microchip"}
+    key = mpn_key + "|" + aliases.get(mfr_skel, mfr_skel)
+    try:
+        qs = urllib.parse.urlparse(url or "").query
+    except Exception:
+        qs = ""
+    if qs:
+        # A qs variant link may name a different packaging; it must
+        # not inherit the plain link's cached price/stock.
+        key += "|qs=" + qs.lower()
+    return key
+
+
+_MOUSER_CLEANUP_DATE = [""]
 
 
 def _mouser_cache_cleanup(db) -> int:
-    """Delete previous Tehran days' rows (lazy day-rollover cleanup)."""
+    """Delete previous Tehran days' rows (lazy day-rollover cleanup).
+
+    Runs at most once per Tehran date per process and never blocks
+    serving today's cache when the delete itself fails."""
     today = _mouser_tehran_date()
-    n = (db.query(MouserDailyCache)
-         .filter(MouserDailyCache.tehran_date != today)
-         .delete(synchronize_session=False))
-    if n:
-        db.commit()
+    if _MOUSER_CLEANUP_DATE[0] == today:
+        return 0
+    try:
+        n = (db.query(MouserDailyCache)
+             .filter(MouserDailyCache.tehran_date != today)
+             .delete(synchronize_session=False))
+        if n:
+            db.commit()
+    except Exception:
+        db.rollback()
+        return 0
+    _MOUSER_CLEANUP_DATE[0] = today
     return n
 
 
@@ -16727,7 +16977,7 @@ def _mouser_cache_get(db, keys):
     return out
 
 
-def _mouser_cache_put(db, key, payload, username):
+def _mouser_cache_put(db, key, payload, username, commit=True):
     today = _mouser_tehran_date()
     row = db.query(MouserDailyCache).filter(
         MouserDailyCache.cache_key == key).first()
@@ -16735,17 +16985,54 @@ def _mouser_cache_put(db, key, payload, username):
         row = MouserDailyCache(cache_key=key)
         db.add(row)
     row.tehran_date = today
-    row.payload_json = json.dumps(payload, ensure_ascii=False)
+    row.payload_json = json.dumps(payload, ensure_ascii=False,
+                                  allow_nan=False)
     row.fetched_at = payload.get("fetchedAt") or ""
     row.fetched_by = username or ""
-    db.commit()
+    if commit:
+        db.commit()
+
+
+def _mouser_cache_put_aliases(db, key, payload, username,
+                              commit=True):
+    """Store under the request key AND the resolved identity keys, so
+    a later request that names the manufacturer (or the Mouser
+    number) hits today's cache instead of spending another call."""
+    _mouser_cache_put(db, key, payload, username, commit=False)
+    for mpn in (payload.get("manufacturerPartNumber"),
+                payload.get("mouserPartNumber")):
+        if mpn:
+            alias = _mouser_cache_key(
+                "", mpn, payload.get("manufacturer") or "")
+            if alias != key:
+                _mouser_cache_put(db, alias, payload, username,
+                                  commit=False)
+    if commit:
+        db.commit()  # one commit per part, aliases included
 
 
 def _mouser_clean_term(value, label):
-    value = str(value or "").strip()
-    if "|" in value or any(ord(c) < 32 for c in value):
+    if value is not None and not isinstance(value, str):
         raise HTTPException(status_code=400, detail=label)
-    return value[:200]
+    value = str(value or "").strip()
+    if len(value) > 200 or "|" in value \
+            or any(ord(c) < 32 for c in value):
+        raise HTTPException(status_code=400, detail=label)
+    return value
+
+
+def _mouser_identity(url, mpn, manufacturer):
+    """Reconcile link vs supplied identity: a saved Mouser link is
+    the strongest identity and wins outright. The old merge let a
+    mismatched supplied MPN be searched/picked and then cached under
+    the link's key — poisoning that part's data for the whole day.
+    Link-derived terms go through the same cleaning as direct ones
+    (a %7C in the path must not inject pipe-separated searches)."""
+    link_mfr, link_mpn = _mouser_parse_link(url or "")
+    if link_mpn:
+        return (_mouser_clean_term(link_mpn, "شماره قطعه نامعتبر است"),
+                _mouser_clean_term(link_mfr, "نام سازنده نامعتبر است"))
+    return mpn, manufacturer
 
 
 @app.post("/api/mouser/part")
@@ -16757,49 +17044,78 @@ def mouser_part(payload: dict, db: Session = Depends(get_db),
     fetched today is served from mouser_daily_cache with zero API
     calls; only a cache miss spends quota, and its confirmed
     exact-match result is stored for everyone else that day."""
-    _mouser_rate_gate(user.username if user else "", 60)
     payload = payload or {}
-    url = str(payload.get("url") or "").strip()[:2000]
+    url = str(payload.get("url") or "").strip()
+    if len(url) > 2000:
+        raise HTTPException(status_code=400,
+                            detail="لینک Mouser معتبر نیست")
     mpn = _mouser_clean_term(payload.get("mpn"),
                              "شماره قطعه نامعتبر است")
     manufacturer = _mouser_clean_term(payload.get("manufacturer"),
                                       "نام سازنده نامعتبر است")
-    if url:
-        link_mfr, link_mpn = _mouser_parse_link(url)
-        manufacturer = manufacturer or link_mfr
-        mpn = mpn or link_mpn
+    mpn, manufacturer = _mouser_identity(url, mpn, manufacturer)
     if not mpn:
         raise HTTPException(
             status_code=400,
             detail="لینک Mouser یا شماره قطعه لازم است")
     _mouser_cache_cleanup(db)
     key_id = _mouser_cache_key(url, mpn, manufacturer)
-    hit = _mouser_cache_get(db, [key_id]).get(key_id)
-    if hit is not None:
-        return hit
+    force = bool(payload.get("force"))
+    if not force:
+        hit = _mouser_cache_get(db, [key_id]).get(key_id)
+        if hit is not None:
+            if hit.get("_notFound"):
+                raise HTTPException(
+                    status_code=404,
+                    detail="این قطعه در Mouser پیدا نشد")
+            return hit  # cache reads are free: no rate gate, no quota
+    require_clock_ok(db)
     cfg = _get_mouser_config(db)
     key = (cfg.api_key or "").strip()
     if not key:
         raise HTTPException(status_code=400, detail=_MOUSER_NO_KEY)
-    with _MOUSER_FETCH_LOCK:
+    _mouser_rate_gate(user.username if user else "", 60, "part")
+    _mouser_pace()
+    _mouser_fetch_lock_acquire()
+    try:
         # Another user may have fetched it while we waited.
-        hit = _mouser_cache_get(db, [key_id]).get(key_id)
-        if hit is not None:
-            return hit
-        _mouser_pace()
+        if not force:
+            hit = _mouser_cache_get(db, [key_id]).get(key_id)
+            if hit is not None:
+                if hit.get("_notFound"):
+                    raise HTTPException(
+                        status_code=404,
+                        detail="این قطعه در Mouser پیدا نشد")
+                return hit
+        # Re-read the key inside the lock: a rotation while queued
+        # must not spend the revoked key.
+        cfg = _get_mouser_config(db)
+        key = (cfg.api_key or "").strip()
+        if not key:
+            raise HTTPException(status_code=400, detail=_MOUSER_NO_KEY)
         parts = _mouser_search(key, mpn)
         picked = _mouser_pick(parts, url, mpn, manufacturer)
         if picked is None:
+            # Negative-cache for the Tehran day: repeated clicks on a
+            # part Mouser does not carry must not re-spend quota.
+            _mouser_cache_put(
+                db, key_id,
+                {"_notFound": True,
+                 "fetchedAt": server_now().isoformat() + "Z"},
+                user.username if user else "")
             raise HTTPException(status_code=404,
                                 detail="این قطعه در Mouser پیدا نشد")
         out = _mouser_normalize(picked)
-        out["fetchedAt"] = server_now().isoformat()
+        out["fetchedAt"] = server_now().isoformat() + "Z"
         out["fromCache"] = False
-        _mouser_cache_put(db, key_id, out, user.username if user else "")
+        _mouser_cache_put_aliases(db, key_id, out,
+                                  user.username if user else "")
         if out.get("currency") and out["currency"] != cfg.currency_seen:
             cfg.currency_seen = out["currency"]
             db.commit()
         return out
+    finally:
+        _MOUSER_FETCH_LOCK.release()
 
 
 
@@ -16814,26 +17130,35 @@ def mouser_batch(payload: dict, db: Session = Depends(get_db),
     200-row page costs ~20 calls cold, 0 warm) and stored for every
     other user that day. Each item is matched by its stored link
     first, then MPN; unmatched items stay absent from results."""
-    _mouser_rate_gate(user.username if user else "", 30)
     items = (payload or {}).get("items") or []
     if not isinstance(items, list) or len(items) > 500:
         raise HTTPException(status_code=400,
                             detail="حداکثر 500 قطعه در هر درخواست")
     prepared = []
+    seen_ids = set()
     for item in items:
         if not isinstance(item, dict):
             continue
-        url = str(item.get("url") or "").strip()[:2000]
-        mpn = _mouser_clean_term(item.get("mpn"),
-                                 "شماره قطعه نامعتبر است")
-        manufacturer = _mouser_clean_term(item.get("manufacturer"),
-                                          "نام سازنده نامعتبر است")
-        if url:
-            link_mfr, link_mpn = _mouser_parse_link(url)
-            manufacturer = manufacturer or link_mfr
-            mpn = mpn or link_mpn
+        item_id = str(item.get("id") or "")
+        if not item_id or item_id in seen_ids:
+            continue
+        seen_ids.add(item_id)
+        url = str(item.get("url") or "").strip()
+        if len(url) > 2000:
+            continue
+        try:
+            mpn = _mouser_clean_term(item.get("mpn"),
+                                     "شماره قطعه نامعتبر است")
+            manufacturer = _mouser_clean_term(
+                item.get("manufacturer"), "نام سازنده نامعتبر است")
+        except HTTPException:
+            continue
+        try:
+            mpn, manufacturer = _mouser_identity(url, mpn, manufacturer)
+        except HTTPException:
+            continue  # one bad item must not kill the whole batch
         if mpn:
-            prepared.append({"id": str(item.get("id") or ""),
+            prepared.append({"id": item_id,
                              "url": url, "mpn": mpn,
                              "manufacturer": manufacturer,
                              "key": _mouser_cache_key(url, mpn,
@@ -16844,10 +17169,11 @@ def mouser_batch(payload: dict, db: Session = Depends(get_db),
     missing = []
     for it in prepared:
         info = cached.get(it["key"])
-        if info is not None:
+        if info is not None and not info.get("_notFound"):
             results[it["id"]] = info
-        else:
+        elif info is None:
             missing.append(it)
+        # _notFound today: absent from results, zero quota re-spend
     calls = 0
     if missing:
         cfg = _get_mouser_config(db)
@@ -16859,40 +17185,82 @@ def mouser_batch(payload: dict, db: Session = Depends(get_db),
             return {"results": results, "cached": len(results),
                     "fetched": 0, "calls": 0,
                     "cacheDate": _mouser_tehran_date()}
-        with _MOUSER_FETCH_LOCK:
-            # Re-check: a concurrent user may have filled some rows.
-            again = _mouser_cache_get(db, [it["key"] for it in missing])
-            still = []
-            for it in missing:
-                info = again.get(it["key"])
-                if info is not None:
-                    results[it["id"]] = info
-                else:
-                    still.append(it)
-            # One fetch per identity, even if two parts share it.
-            by_key = {}
-            for it in still:
-                by_key.setdefault(it["key"], []).append(it)
-            uniq = [group[0] for group in by_key.values()]
-            for start in range(0, len(uniq), 10):
-                chunk = uniq[start:start + 10]
-                _mouser_pace()
+        require_clock_ok(db)
+        _mouser_rate_gate(user.username if user else "", 30, "batch")
+        by_key = {}
+        for it in missing:
+            by_key.setdefault(it["key"], []).append(it)
+        uniq = [group[0] for group in by_key.values()]
+        for start in range(0, len(uniq), 10):
+            chunk = uniq[start:start + 10]
+            _mouser_pace()  # sleep outside the fetch lock
+            _mouser_fetch_lock_acquire()
+            try:
+                # Re-check: a concurrent user may have filled rows.
+                again = _mouser_cache_get(
+                    db, [it["key"] for it in chunk])
+                todo = []
+                for it in chunk:
+                    info = again.get(it["key"])
+                    if info is not None and not info.get("_notFound"):
+                        for twin in by_key[it["key"]]:
+                            results[twin["id"]] = info
+                    elif info is None:
+                        todo.append(it)
+                if not todo:
+                    continue
+                cfg = _get_mouser_config(db)
+                key = (cfg.api_key or "").strip()
+                if not key:
+                    raise HTTPException(status_code=400,
+                                        detail=_MOUSER_NO_KEY)
                 calls += 1
-                parts = _mouser_search(
-                    key, "|".join(c["mpn"] for c in chunk))
-                for item in chunk:
+                try:
+                    parts = _mouser_search(
+                        key, "|".join(c["mpn"] for c in todo))
+                except HTTPException as exc:
+                    # Partial progress is real data (earlier chunks
+                    # are cached): return it with the error instead
+                    # of discarding the whole page's values.
+                    if results:
+                        return {"results": results,
+                                "cached": sum(
+                                    1 for v in results.values()
+                                    if v.get("fromCache")),
+                                "fetched": sum(
+                                    1 for v in results.values()
+                                    if not v.get("fromCache")),
+                                "calls": calls, "partial": True,
+                                "error": str(exc.detail),
+                                "cacheDate": _mouser_tehran_date()}
+                    raise
+                for item in todo:
                     picked = _mouser_pick(parts, item["url"],
                                           item["mpn"],
                                           item["manufacturer"])
-                    if picked is not None:
-                        info = _mouser_normalize(picked)
-                        info["fetchedAt"] = server_now().isoformat()
-                        info["fromCache"] = False
+                    if picked is None:
                         _mouser_cache_put(
-                            db, item["key"], info,
-                            user.username if user else "")
-                        for twin in by_key[item["key"]]:
-                            results[twin["id"]] = info
+                            db, item["key"],
+                            {"_notFound": True,
+                             "fetchedAt":
+                                 server_now().isoformat() + "Z"},
+                            user.username if user else "",
+                            commit=False)
+                        continue
+                    info = _mouser_normalize(picked)
+                    info["fetchedAt"] = server_now().isoformat() + "Z"
+                    info["fromCache"] = False
+                    _mouser_cache_put_aliases(
+                        db, item["key"], info,
+                        user.username if user else "", commit=False)
+                    if info.get("currency") and \
+                            info["currency"] != cfg.currency_seen:
+                        cfg.currency_seen = info["currency"]
+                    for twin in by_key[item["key"]]:
+                        results[twin["id"]] = info
+                db.commit()  # one commit per 10-part chunk
+            finally:
+                _MOUSER_FETCH_LOCK.release()
     return {"results": results,
             "cached": sum(1 for v in results.values()
                           if v.get("fromCache")),
@@ -16934,18 +17302,30 @@ def _mouser_fetch(url: str, accept: str, timeout: int, max_bytes: int,
     last network error so the caller keeps its network message.
     """
     import urllib.request
+    if not _mouser_url_ok(url):
+        raise ValueError("not a Mouser https URL")
     candidates = []
     apex = _mouser_apex_url(url)
     if apex != url:
         candidates.append(apex)
     candidates.append(url)
+
+    class _MouserRedirect(urllib.request.HTTPRedirectHandler):
+        # A redirect must stay on a real Mouser https host: following
+        # one to an internal address would be SSRF by proxy.
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not _mouser_url_ok(newurl):
+                raise ValueError("redirect off Mouser host")
+            return super().redirect_request(
+                req, fp, code, msg, headers, newurl)
+    opener = urllib.request.build_opener(_MouserRedirect())
     last_data = None
     last_exc = None
     for candidate in candidates:
         req = urllib.request.Request(candidate, headers={
             "User-Agent": _MOUSER_BROWSER_UA, "Accept": accept})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with opener.open(req, timeout=timeout) as resp:
                 data = resp.read(max_bytes + 1)
         except Exception as exc:
             last_exc = exc
@@ -16990,7 +17370,7 @@ def _mouser_hd_url(url: str) -> str:
     return url
 
 
-_MOUSER_IMAGE_ACCEPT = "image/avif,image/webp,image/png,image/jpeg,*/*"
+_MOUSER_IMAGE_ACCEPT = "image/webp,image/png,image/jpeg,*/*"
 
 
 def _mouser_fetch_image(url: str, hd_only: bool = False):
@@ -17083,10 +17463,9 @@ def mouser_image(payload: dict, db: Session = Depends(get_db),
 def mouser_datasheet(url: str, db: Session = Depends(get_db),
                      user: AuthUser = Depends(require_session)):
     """Proxy a Mouser datasheet PDF as a direct download."""
+    _mouser_rate_gate(user.username if user else "", 30, "datasheet")
     parsed = urllib.parse.urlparse(url or "")
-    host = (parsed.hostname or "").lower()
-    if "mouser" not in host.split(".") \
-            or not parsed.path.startswith("/datasheet/"):
+    if not _mouser_url_ok(url or "", "/datasheet/"):
         raise HTTPException(status_code=400,
                             detail="لینک دیتاشیت معتبر نیست")
     try:
@@ -17100,16 +17479,21 @@ def mouser_datasheet(url: str, db: Session = Depends(get_db),
             detail="دانلود دیتاشیت از Mouser ممکن نشد؛ ممکن است "
                    "اینترنت قطع باشد یا VPN وصل نباشد "
                    "(Mouser به VPN نیاز دارد).")
-    if not data.startswith(b"%PDF"):
+    if not data.startswith(b"%PDF") or len(data) > 30 * 1024 * 1024:
+        # Oversize means the read was truncated: never hand back a
+        # silently cut PDF as if it were the whole datasheet.
         raise HTTPException(
             status_code=502,
             detail="Mouser دانلود دیتاشیت را مسدود کرد؛ ممکن است "
                    "اینترنت قطع باشد یا VPN وصل نباشد "
                    "(Mouser به VPN نیاز دارد).")
     name = os.path.basename(parsed.path) or "datasheet.pdf"
+    name = "".join(c for c in name if c.isalnum() or c in "._-") \
+        or "datasheet.pdf"
     return Response(content=data, media_type="application/pdf",
                     headers={"Content-Disposition":
-                             'attachment; filename="%s"' % name})
+                             'attachment; filename="%s"' % name,
+                             "X-Content-Type-Options": "nosniff"})
 
 
 
