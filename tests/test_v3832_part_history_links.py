@@ -27,7 +27,7 @@ def test_stock_out_project_dropdown():
 def test_part_history_button_and_sections():
     assert "تاریخچه‌ی قطعه" in INDEX
     assert "function openPartHistory" in INDEX
-    assert "/purchase-history?limit=200" in INDEX
+    assert "/purchase-history?limit=500" in INDEX
     assert "خریدهای این قطعه" in INDEX
     assert "تغییرات مشخصات قطعه" in INDEX
     assert '@app.get("/api/parts/{part_id}/purchase-history")' in MAIN
