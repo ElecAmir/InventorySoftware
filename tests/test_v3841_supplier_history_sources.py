@@ -177,9 +177,9 @@ def test_admin_proposal_add_event_and_chosen_only_po(env):
 def test_version_bumped():
     ver = json.loads((ROOT / "app" / "version.json").read_text(
         encoding="utf-8"))
-    assert ver["version"] == "3.8.41" and ver["label"] == "3.8.41"
-    assert ver["shell"] == 121
-    assert '<span class="app-ver">3.8.41</span>' in INDEX
+    assert ver["version"] == "3.8.42" and ver["label"] == "3.8.42"
+    assert ver["shell"] == 122
+    assert '<span class="app-ver">3.8.42</span>' in INDEX
     sw = (ROOT / "app" / "frontend" / "service-worker.js").read_text(
         encoding="utf-8")
-    assert "inventory-shell-v121" in sw
+    assert "inventory-shell-v122" in sw
