@@ -33,7 +33,9 @@ def test_fixed_grid_structure_is_pinned():
 
 def test_key_fields_render_first_in_approved_order():
     src = source()
-    render = src[src.index("function renderPartDetail()"):]
+    # v3.8.38: the fixed-slot card moved verbatim into the shared
+    # partSpecCardHTML (part page + order-popup eye preview).
+    render = src[src.index("function partSpecCardHTML("):]
     positions = [
         render.index("spec('موجودی فعلی'"),
         render.index("spec('قابل دسترس'"),
@@ -51,7 +53,8 @@ def test_note_is_bottom_row_and_long_attrs_are_clamped_rows():
     src = source()
     assert "const noteSpec=longSpec('یادداشت',p.note||'','note','spec-note');" in src
     assert "'<div class=\"spec-card\"><div class=\"spec-fields\">'" \
-        "+specs+'</div>'+partImgCellHTML(p)+noteSpec+'</div>'" in src
+        "+specs+'</div>'+partImgCellHTML(p,{readonly:!!opts.readonly" in src
+    assert "partSpecCardHTML(p)" in src  # part page renders the shared card
     assert "if(val.length>90)_longAttrs.push(" \
         "longSpec(esc(k),val,'attr:'+k,'spec-long-attr'));" in src
     assert "text.length>70" in src

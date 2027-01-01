@@ -404,4 +404,4 @@ def test_frontend_rename_kpi_popup():
                    "purRecResolveHTML", "ثبت قطعه جدید",
                    "اتصال به قطعه موجود"):
         assert needle in INDEX, needle
-    assert '<span class="app-ver">3.8.37</span>' in INDEX
+    assert '<span class="app-ver">3.8.38</span>' in INDEX

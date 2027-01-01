@@ -1745,9 +1745,40 @@ body.light .live-sync-pill .ls-x:hover{background:rgba(15,23,42,.08)}
 .myord-hit,.myord-chip{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel);}
 .myord-warn{border:1px solid var(--amber);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.9;background:var(--panel);}
 .myord-similar{border:1px dashed var(--amber);border-radius:10px;padding:10px;background:var(--panel);}
-.myord-specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;}
-.myord-spec{border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel2);display:flex;flex-direction:column;gap:2px;}
-.myord-spec span{font-size:11px;color:var(--muted);}
+/* v3.8.38 — eye preview: the part page itself (same .part-head +
+   .spec-card markup from partSpecCardHTML), in a large popup scaled
+   down with smaller type. Only sizes change; the fixed-slot layout
+   (anchored key fields, image column, full-width note) is untouched. */
+.myord-preview-modal{width:1020px;max-width:97vw;max-height:94vh;display:flex;flex-direction:column;overflow:hidden;}
+.myord-preview-modal>.modal-body{overflow:auto;min-height:0;}
+.part-preview-compact .part-head{margin-bottom:10px;}
+.part-preview-compact .part-title{font-size:16px;}
+.part-preview-compact .part-sub{font-size:11.5px;}
+.part-preview-compact .spec-card{grid-template-columns:minmax(0,1fr) 168px;padding:12px 14px;margin-bottom:0;gap:10px 16px;}
+.part-preview-compact .spec-fields{gap:10px 16px;}
+.part-preview-compact .spec-key{min-height:44px;}
+.part-preview-compact .spec-item .k{font-size:10px;margin-bottom:2px;}
+.part-preview-compact .spec-item .v{font-size:12px;line-height:1.65;}
+.part-preview-compact .spec-item .v.big{font-size:16px;}
+.part-preview-compact .spec-img{min-height:190px;}
+.part-preview-compact .low-banner{padding:8px 12px;font-size:12px;margin-bottom:10px;}
+@media(max-width:700px){
+  .part-preview-compact .spec-card{grid-template-columns:minmax(0,1fr) 140px;}
+  .part-preview-compact .spec-fields{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:520px){
+  .part-preview-compact .spec-card{grid-template-columns:minmax(0,1fr);grid-template-areas:"fields" "image" "note";}
+}
+/* v3.8.38 — the shared project tree picker inside an order row: the
+   panel may be wider than its (narrow grid) button so deep sub-branch
+   names stay readable; the component itself is unchanged. */
+.myord-row .adv-cat-panel{width:min(430px,calc(100vw - 48px));}
+/* The order modal body scrolls, so an absolute panel at the bottom of
+   a row would be clipped by the modal foot. While a picker is open,
+   reserve its height below the rows and always open downward; the
+   open handler scrolls the body so the whole panel is visible. */
+#myOrdRows:has(.adv-cat-panel:not([hidden])){padding-bottom:376px;}
+.myord-row .adv-cat-panel.up{top:calc(100% + 6px);bottom:auto;}
 .pur-kpi-new{border-style:dashed;}
 .pur-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:10px 13px;margin-bottom:12px;}
 .pur-list-bar{margin-bottom:12px;}
@@ -2344,7 +2375,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.37</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.38</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -9275,22 +9306,32 @@ document.addEventListener('visibilitychange',function(){
    (.spec-img). The link/download/upload controls moved to the
    «لینک قطعه و تصویر» section of the add/edit part form (type 'partimg'
    in modalFieldHtml, rendered by partImgFormHTML below). */
-function partImgCellHTML(p){
+function partImgCellHTML(p,opts){
+  opts=opts||{};
   const missing=!!PART_IMG_MISSING[p.id];
-  const canEdit=ui.editMode&&permWarehouseFull();
+  /* v3.8.38 — read-only variant (order-popup eye preview): never offers
+     adding/editing an image, whatever the viewer's permissions are;
+     clicking a present image still enlarges it (lightbox), exactly
+     like the part page. idSuffix keeps ids unique when the preview
+     floats over another view. */
+  const canEdit=!opts.readonly&&ui.editMode&&permWarehouseFull();
+  const sfx=opts.idSuffix||'';
   const inner=missing
     ?'<div class="part-img-empty"><span class="big">🖼️</span><span class="msg">هنوز تصویری برای این قطعه ثبت نشده است</span>'+(canEdit?'<span class="sub">برای افزودن تصویر کلیک کنید</span>':'')+'</div>'
-    :'<img id="part-img-view" class="part-img-view" data-part-img="'+esc(p.id)+'" data-thumb="0" alt="تصویر قطعه" style="display:none"><div class="part-img-empty"><span class="big">🖼️</span><span class="msg">در حال بارگذاری تصویر…</span></div>';
+    :'<img id="part-img-view'+sfx+'" class="part-img-view" data-part-img="'+esc(p.id)+'" data-thumb="0" alt="تصویر قطعه" style="display:none"><div class="part-img-empty"><span class="big">🖼️</span><span class="msg">در حال بارگذاری تصویر…</span></div>';
   const click=canEdit||!missing
     ?' onclick="partImgCellClick(\''+esc(jsStr(p.id))+'\',this)" title="'+(missing?'افزودن تصویر قطعه':'مشاهدهٔ بزرگ تصویر')+'"'
     :'';
-  return '<div class="spec-img'+(missing?' noimg':'')+'" id="part-img-cell"'+click+'>'+inner+'</div>';
+  return '<div class="spec-img'+(missing?' noimg':'')+'" id="part-img-cell'+sfx+'"'+(opts.readonly?' data-part-img-readonly="1"':'')+click+'>'+inner+'</div>';
 }
 /* v3.8.6 — clicking the detail-page image zooms it (lightbox); clicking
    the empty cell in edit mode opens the edit form at the image section. */
 function partImgCellClick(id,cell){
   const img=cell?cell.querySelector('img.part-img-view'):null;
   if(img&&img.src&&img.style.display!=='none'){partImgLightbox(img.src);return;}
+  /* v3.8.38 — a read-only preview cell (image still loading or absent)
+     must never fall through into the edit form. */
+  if(cell&&cell.dataset&&cell.dataset.partImgReadonly)return;
   if(ui.editMode&&permWarehouseFull())openEditPart(id);
 }
 function partImgLightbox(src){
@@ -9790,14 +9831,19 @@ window.addEventListener('resize',()=>{
   clearTimeout(_specClampResizeT);
   _specClampResizeT=setTimeout(specClampSync,120);
 });
-function renderPartDetail(){
-  renderTabBacks();
-  const view=document.getElementById('view');
-  const p=state.parts.find(x=>x.id===ui.partId);
-  if(!p){ui.partId=null;renderView();return;}
-  const logs=partLogs(p);
-  const ins=logs.filter(l=>l.action==='in'||l.action==='add').sort((a,b)=>b.ts.localeCompare(a.ts));
-  const outs=logs.filter(l=>l.action==='out').sort((a,b)=>b.ts.localeCompare(a.ts));
+function partTitleHTML(p){
+  return '<div><div class="part-title">'+esc(p.name)+'</div><div class="part-sub">'+esc(p.value||'')+'</div></div>';
+}
+/* v3.8.38 — ONE part spec card, shared by the part page and the
+   order-popup eye preview (alike-capabilities goal): the v3.8.13
+   fixed-slot layout — anchored موجودی فعلی / قابل دسترس / کد انبار /
+   پارت نامبر first row, image column, attrs, full-width note — plus
+   the low-stock banner. opts.readonly renders the project reference
+   as plain text and the image cell read-only (click still enlarges);
+   no edit/stock/delete/Mouser/history actions live in this card, so
+   nothing mutating can leak into the preview. */
+function partSpecCardHTML(p,opts){
+  opts=opts||{};
   const spec=(k,v,rawCopy,opts)=>{
     const o=opts||{};
     const cp=rawCopy!==undefined?String(rawCopy==null?'':rawCopy):null;
@@ -9834,7 +9880,8 @@ function renderPartDetail(){
   specs+=spec('مقدار / مشخصات',esc(p.value||'—'),p.value||'',{field:'value'});
   specs+=spec('گروه',esc(p.locationId?pathOf(p.locationId):'—'),p.locationId?pathOf(p.locationId):'',{field:'group'});
   specs+=spec('پالت',esc(p.palletId&&palletName(p.palletId)?palletName(p.palletId):'—'),p.palletId&&palletName(p.palletId)?palletName(p.palletId):'',{field:'pallet'});
-  specs+=spec('پروژه مرتبط',partProjectRefLabel(p.projectRef)?('<a href="#" onclick="openProjectRefLink(\''+esc(jsStr(p.projectRef))+'\');return false">'+esc(partProjectRefLabel(p.projectRef))+'</a>'):'—',partProjectRefLabel(p.projectRef)||'',{field:'project'});
+  const _prjRefLbl=partProjectRefLabel(p.projectRef);
+  specs+=spec('پروژه مرتبط',_prjRefLbl?(opts.readonly?esc(_prjRefLbl):('<a href="#" onclick="openProjectRefLink(\''+esc(jsStr(p.projectRef))+'\');return false">'+esc(_prjRefLbl)+'</a>')):'—',_prjRefLbl||'',{field:'project'});
   specs+=spec('آخرین فروشنده',esc(p.source||'—'),p.source||'',{field:'source'});
   specs+=spec('آخرین تاریخ خرید',isoToJalali(p.buyDate)||'—',isoToJalali(p.buyDate)||'',{field:'buyDate'});
   specs+=spec('قیمت آخرین خرید',p.price?faNum(p.price):'—',p.price?faNum(p.price):'',{field:'price'});
@@ -9861,7 +9908,20 @@ function renderPartDetail(){
   });
   specs+=_longAttrs.join('');
   const noteSpec=longSpec('یادداشت',p.note||'','note','spec-note');
-  let h=`<div class="part-head"><div><div class="part-title">${esc(p.name)}</div><div class="part-sub">${esc(p.value||'')}</div></div><div style="margin-right:auto"></div>`;
+  let h='';
+  if(_lm!=null&&availableOf(p)<=_lm)h+='<div class="low-banner">⚠ هشدار حداقل موجودی — موجودی قابل دسترس ('+faNum(availableOf(p))+' '+esc(p.unit||'عدد')+') به حد تعیین‌شده ('+faNum(_lm)+') رسیده یا از آن کمتر است.'+subsBannerSuffix(p)+'</div>';
+  h+='<div class="spec-card"><div class="spec-fields">'+specs+'</div>'+partImgCellHTML(p,{readonly:!!opts.readonly,idSuffix:opts.idSuffix||''})+noteSpec+'</div>';
+  return h;
+}
+function renderPartDetail(){
+  renderTabBacks();
+  const view=document.getElementById('view');
+  const p=state.parts.find(x=>x.id===ui.partId);
+  if(!p){ui.partId=null;renderView();return;}
+  const logs=partLogs(p);
+  const ins=logs.filter(l=>l.action==='in'||l.action==='add').sort((a,b)=>b.ts.localeCompare(a.ts));
+  const outs=logs.filter(l=>l.action==='out').sort((a,b)=>b.ts.localeCompare(a.ts));
+  let h='<div class="part-head">'+partTitleHTML(p)+'<div style="margin-right:auto"></div>';
   h+=`<div style="display:flex;gap:8px">`+(p.imgLink2?`<button class="primary" onclick="openMouserPart('${p.id}')" title="مشخصات، قیمت و موجودی از Mouser (کش روزانه)">🛒 Mouser</button>`:'')+`<button onclick="openPartHistory('${p.id}')" title="خریدها و تغییرات مشخصات این قطعه">📜 تاریخچه‌ی قطعه</button>`;
   if(ui.editMode&&permWarehouseFull())h+=`<button onclick="openEditPart('${p.id}')">✎ ویرایش مشخصات</button><button class="danger" onclick="askDeletePart('${p.id}')">حذف قطعه</button>`;
   h+='</div>';
@@ -9871,8 +9931,7 @@ function renderPartDetail(){
   }
   h+='';
   h+='</div>';
-  if(_lm!=null&&availableOf(p)<=_lm)h+=`<div class="low-banner">⚠ هشدار حداقل موجودی — موجودی قابل دسترس (${faNum(availableOf(p))} ${esc(p.unit||'عدد')}) به حد تعیین‌شده (${faNum(_lm)}) رسیده یا از آن کمتر است.${subsBannerSuffix(p)}</div>`;
-  h+='<div class="spec-card"><div class="spec-fields">'+specs+'</div>'+partImgCellHTML(p)+noteSpec+'</div>';
+  h+=partSpecCardHTML(p);
   const usages=state.prjItems.filter(it=>!it.manual&&it.partId===p.id);
   h+='<div class="prj-use"><div class="t"><span class="dot"></span>استفاده‌شده در پروژه‌ها</div><div class="prj-use-list">';
   if(usages.length===0)h+='<div class="hist-empty">در هیچ پروژه‌ای استفاده نشده است</div>';
@@ -23783,7 +23842,7 @@ function partManufacturerOf(p){
   for(var k in attrs){var nk=String(k).toLowerCase().replace(/[\s\u200c_-]+/g,'');if(nk==='سازنده'||nk==='manufacturer'||nk==='brand')return String(attrs[k]||'');}
   return '';
 }
-var MYORD={rows:[],busy:false,opId:'',previewUid:'',stockAckSig:''};
+var MYORD={rows:[],busy:false,opId:'',previewUid:'',previewReturn:null,stockAckSig:''};
 function myOrdNewRow(mode){
   return {uid:uid(),mode:mode||'existing',partId:'',q:'',qty:'1',projectId:'',note:'',
     name:'',mpn:'',manufacturer:'',value:'',unit:'عدد',link:'',ack:false,similar:[],strong:false,dupWarn:''};
@@ -23808,14 +23867,34 @@ function openMyOrderPopup(){
   document.addEventListener('keydown',myOrdEsc,true);
   setTimeout(function(){var f=document.querySelector('#myOrdRows input');if(f)f.focus({preventScroll:true});},60);
 }
+/* v3.8.38 — Escape closes ONLY the topmost layer, in order: image
+   lightbox, then the eye preview, then an open project tree picker,
+   then the order popup itself. The discard-confirm dialog handles
+   its own Escape (registered after this handler), so it is left
+   alone here instead of being swallowed. */
 function myOrdEsc(e){
   if(e.key!=='Escape')return;
+  if(document.getElementById('discard-wrap'))return;
+  var lb=document.getElementById('img-lightbox');
+  if(lb){e.stopImmediatePropagation();e.preventDefault();lb.remove();document.removeEventListener('keydown',_imgLightboxKeys);return;}
   if(document.getElementById('myOrdPreviewWrap')){e.stopImmediatePropagation();e.preventDefault();myOrdClosePreview();return;}
+  var openPanel=document.querySelector('#myOrdRows .adv-cat-panel:not([hidden])');
+  if(openPanel){
+    e.stopImmediatePropagation();e.preventDefault();
+    var key=String(openPanel.id||'').replace(/^tpick-panel-/,'');
+    tpickClose(key);
+    var btn=document.getElementById('tpick-btn-'+key);if(btn)btn.focus();
+    return;
+  }
   if(!document.getElementById('myOrdRows')){document.removeEventListener('keydown',myOrdEsc,true);return;}
   e.stopImmediatePropagation();e.preventDefault();
   if(_MODAL.dirty)askDiscardModal();else{myOrdCleanup();closeModal();}
 }
-function myOrdCleanup(){document.removeEventListener('keydown',myOrdEsc,true);myOrdClosePreview();}
+function myOrdCleanup(){
+  document.removeEventListener('keydown',myOrdEsc,true);
+  var lb=document.getElementById('img-lightbox');if(lb)lb.remove();
+  myOrdClosePreview(false);
+}
 function myOrdAddRow(){
   if(MYORD.rows.length>=50){toast('در هر سفارش حداکثر 50 قلم مجاز است','err');return;}
   MYORD.rows.push(myOrdNewRow('existing'));myOrdTouch();myOrdRenderRows();
@@ -23829,12 +23908,41 @@ function myOrdSetMode(uidv,mode){
   r.mode=mode;r.dupWarn='';myOrdTouch();myOrdRenderRows();
   if(mode==='unregistered')myOrdSimilar(uidv);
 }
-function myOrdProjectOptions(sel){
-  var h='<option value="">بدون پروژه هدف</option>';
-  (state.projects||[]).slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'fa',{numeric:true});}).forEach(function(pr){
-    h+='<option value="'+esc(pr.id)+'"'+(String(sel)===String(pr.id)?' selected':'')+'>'+esc(purProjectFullPath(pr.id,pr.name))+'</option>';
+/* v3.8.38 — target project in the new-order popup is the SAME shared
+   collapsed tree picker as stock-out / deduct / supply / request-edit
+   (projectPickField, v3.8.33): sub-branches expand level by level with
+   arrows, search finds a deep branch, «بدون پروژه‌ی هدف» is the
+   no-target row (the order target is optional, so it is also the
+   default, exactly like request-edit). The stored value is unchanged:
+   the project id, or '' for no target. One picker per order row. */
+function myOrdProjectFieldHTML(r){
+  return modalFieldHtml(projectPickField('myordprj-'+r.uid,'پروژه‌ی هدف (اختیاری)',r.projectId||'',{}));
+}
+function myOrdInitProjectPickers(){
+  var live={};
+  MYORD.rows.forEach(function(r){
+    var key='myordprj-'+r.uid;live[key]=1;
+    var f=projectPickField(key,'پروژه‌ی هدف (اختیاری)',r.projectId||'',{});
+    f.onSelect=function(v){var row=myOrdRow(r.uid);if(row){row.projectId=v||'';myOrdTouch();}};
+    tpickInit(f.key,f.items,f);
+    var btn=document.getElementById('tpick-btn-'+key);
+    if(btn){
+      var reveal=function(){
+        var panel=document.getElementById('tpick-panel-'+key);
+        var body=btn.closest('.modal-body');
+        if(!panel||panel.hidden||!body)return;
+        requestAnimationFrame(function(){
+          var over=panel.getBoundingClientRect().bottom-body.getBoundingClientRect().bottom+12;
+          if(over>0)body.scrollTop+=over;
+        });
+      };
+      btn.addEventListener('click',reveal);
+      btn.addEventListener('keydown',reveal);
+    }
   });
-  return h;
+  Object.keys(TPICK).forEach(function(k){
+    if(k.indexOf('myordprj-')===0&&!live[k])delete TPICK[k];
+  });
 }
 function myOrdOpenQty(partId){
   var sum=0;
@@ -23893,11 +24001,12 @@ function myOrdRenderRows(){
     }
     h+='<div class="myord-grid">'
       +'<div><label>تعداد <span class="req">*</span></label><input type="text" inputmode="decimal" value="'+esc(r.qty)+'" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'qty\',this.value)"></div>'
-      +'<div><label>پروژه هدف (اختیاری)</label><select onchange="myOrdField(\''+esc(jsStr(r.uid))+'\',\'projectId\',this.value)">'+myOrdProjectOptions(r.projectId)+'</select></div>'
+      +'<div>'+myOrdProjectFieldHTML(r)+'</div>'
       +'<div style="grid-column:span 2"><label>یادداشت</label><input type="text" value="'+esc(r.note)+'" maxlength="1000" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'note\',this.value)"></div>'
       +'</div></div>';
     return h;
   }).join('');
+  myOrdInitProjectPickers();
   MYORD.rows.forEach(function(r){
     if(r.mode==='existing'&&!r.partId&&r.q)myOrdRenderHits(r);
     if(r.mode==='unregistered')myOrdRenderSimilar(r);
@@ -24034,36 +24143,46 @@ function myOrdAck(uidv,on){
   var r=myOrdRow(uidv);if(!r)return;
   r.ack=!!on;myOrdTouch();
 }
+/* v3.8.38 — eye preview: a LARGE popup shaped exactly like the part's
+   own page (part-head title + the shared partSpecCardHTML fixed-slot
+   card), scaled down by .part-preview-compact (smaller popup, smaller
+   type). Read-only: the card carries no edit/stock-in/out/delete/
+   Mouser/history actions, the project reference is plain text, and
+   the image cell can only enlarge (lightbox). The order popup DOM is
+   never touched, so rows/quantities/selections survive; scroll and
+   focus are restored on close. */
 function myOrdPreview(uidv,partId,pickFn){
   var p=prjPart(partId);if(!p){toast('این قطعه در انبار موجود نیست','warn');return;}
   MYORD.previewUid=uidv;MYORD.previewPick=pickFn||'';
-  myOrdClosePreview();
+  if(!document.getElementById('myOrdPreviewWrap')){
+    var body=document.querySelector('#modal-root .modal-body');
+    MYORD.previewReturn={scrollTop:body?body.scrollTop:0,active:document.activeElement};
+  }
+  myOrdClosePreview(false);
   var wrap=document.createElement('div');
   wrap.id='myOrdPreviewWrap';
   wrap.style.cssText='position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:rgba(5,8,14,.5);';
-  var attrs=p.attrs||{};
-  var attrRows=Object.keys(attrs).map(function(k){return '<div class="myord-spec"><span>'+esc(k)+'</span><b>'+esc(attrs[k])+'</b></div>';}).join('');
-  var spec=function(k,v){return '<div class="myord-spec"><span>'+esc(k)+'</span><b>'+esc(v==null||v===''?'—':v)+'</b></div>';};
-  wrap.innerHTML='<div class="modal" style="width:560px;max-width:96vw;max-height:92vh;overflow:auto">'
+  wrap.innerHTML='<div class="modal myord-preview-modal part-preview-compact" role="dialog" aria-modal="true" aria-label="پیش\u200cنمایش قطعه">'
     +'<div class="modal-head">👁 پیش\u200cنمایش قطعه — '+esc(p.name)+'</div>'
-    +'<div class="modal-body" style="gap:12px">'
-    +'<div style="display:flex;gap:12px;align-items:flex-start">'+partThumbHTML(p)
-    +'<div><b style="font-size:16px">'+esc(p.name)+'</b><div class="muted">'+esc(p.value||'')+'</div></div></div>'
-    +'<div class="myord-specs">'
-    +spec('نام قطعه',p.name)+spec('کد انبار',p.stockCode)+spec('پارت نامبر',partMpnOf(p))
-    +spec('سازنده',partManufacturerOf(p))+spec('مقدار / مشخصات',p.value)
-    +spec('گروه',p.locationId?pathOf(p.locationId):'')+spec('پالت',(p.palletId&&palletName(p.palletId))||'')
-    +spec('موجودی فعلی',faNum(p.qty||0)+' '+(p.unit||'عدد'))
-    +spec('قابل دسترس',faNum(availableOf(p))+' '+(p.unit||'عدد'))
-    +attrRows+spec('یادداشت',p.note)
-    +'</div></div>'
-    +'<div class="modal-foot"><button type="button" class="primary" onclick="myOrdPreviewSelect(\''+esc(jsStr(partId))+'\')">انتخاب این قطعه</button><button type="button" onclick="myOrdClosePreview()">بستن</button></div></div>';
+    +'<div class="modal-body" style="gap:10px">'
+    +'<div class="part-head">'+partTitleHTML(p)+'</div>'
+    +partSpecCardHTML(p,{readonly:true,idSuffix:'-preview'})
+    +'</div>'
+    +'<div class="modal-foot"><button type="button" class="primary" onclick="myOrdPreviewSelect(\''+esc(jsStr(partId))+'\')">انتخاب این قطعه</button><button type="button" id="myOrdPreviewClose" onclick="myOrdClosePreview()">بستن</button></div></div>';
   wrap.addEventListener('click',function(e){if(e.target===wrap)myOrdClosePreview();});
   document.body.appendChild(wrap);
   if(typeof partImgBindAll==='function')partImgBindAll(wrap);
+  requestAnimationFrame(specClampSync);
+  var cb=document.getElementById('myOrdPreviewClose');if(cb)cb.focus({preventScroll:true});
 }
-function myOrdClosePreview(){
+function myOrdClosePreview(restore){
   var w=document.getElementById('myOrdPreviewWrap');if(w)w.remove();
+  if(restore===false)return;
+  var ret=MYORD.previewReturn;MYORD.previewReturn=null;
+  if(!ret)return;
+  var body=document.querySelector('#modal-root .modal-body');
+  if(body)body.scrollTop=ret.scrollTop;
+  if(ret.active&&ret.active.isConnected&&ret.active.focus)ret.active.focus({preventScroll:true});
 }
 function myOrdPreviewSelect(partId){
   var uidv=MYORD.previewUid,pick=MYORD.previewPick;
