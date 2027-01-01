@@ -773,6 +773,19 @@ class StockRequest(Base):
     completed_at = Column(DateTime, nullable=True)
     current_approver = Column(String, nullable=True, index=True)
     approval_history = Column(Text, nullable=False, default="[]")
+    # v3.8.37 «سفارشات من»: an order may name an item that is not in the
+    # warehouse yet. part_id/part_code stay '' (NOT NULL columns) until
+    # the admin resolves it at receive time; the typed identity lives
+    # in item_* so approval/purchase/receive never lose it.
+    is_unregistered = Column(Integer, nullable=False, default=0,
+                             server_default="0")
+    item_mpn = Column(String, nullable=False, default="", server_default="")
+    item_manufacturer = Column(String, nullable=False, default="",
+                               server_default="")
+    item_value = Column(String, nullable=False, default="", server_default="")
+    item_link = Column(String, nullable=False, default="", server_default="")
+    similar_ack = Column(String, nullable=False, default="", server_default="")
+    order_source = Column(String, nullable=False, default="", server_default="")
 
 
 class PurchaseOrder(Base):
@@ -841,6 +854,16 @@ class PurchaseOrder(Base):
     created_at = Column(DateTime, default=server_now)
     # v3.7.0: normalized search haystack for server-side history search
     search_text = Column(Text, nullable=False, default="")
+    # v3.8.37: copied from the supply row for unregistered items.
+    is_unregistered = Column(Integer, nullable=False, default=0,
+                             server_default="0")
+    item_mpn = Column(String, nullable=False, default="", server_default="")
+    item_manufacturer = Column(String, nullable=False, default="",
+                               server_default="")
+    item_value = Column(String, nullable=False, default="", server_default="")
+    item_link = Column(String, nullable=False, default="", server_default="")
+    similar_ack = Column(String, nullable=False, default="", server_default="")
+    order_source = Column(String, nullable=False, default="", server_default="")
     __table_args__ = (
         Index("ix_po_status_created", "status", "created_at", "id"),
         Index("ix_po_vendor_status", "vendor_id", "status"),
@@ -1152,6 +1175,28 @@ def migrate_database():
         if "approval_history" not in req_cols:
             connection.exec_driver_sql(
                 "ALTER TABLE stock_requests ADD COLUMN approval_history TEXT NOT NULL DEFAULT '[]'")
+        # v3.8.37 «سفارشات من» unregistered-item columns (both tables).
+        _item_cols = (("is_unregistered", "INTEGER NOT NULL DEFAULT 0"),
+                      ("item_mpn", "VARCHAR NOT NULL DEFAULT ''"),
+                      ("item_manufacturer", "VARCHAR NOT NULL DEFAULT ''"),
+                      ("item_value", "VARCHAR NOT NULL DEFAULT ''"),
+                      ("item_link", "VARCHAR NOT NULL DEFAULT ''"),
+                      ("similar_ack", "VARCHAR NOT NULL DEFAULT ''"),
+                      ("order_source", "VARCHAR NOT NULL DEFAULT ''"))
+        _sr_cols_now = {row[1] for row in connection.exec_driver_sql(
+            "PRAGMA table_info(stock_requests)")}
+        for _name, _ddl in _item_cols:
+            if _name not in _sr_cols_now:
+                connection.exec_driver_sql(
+                    "ALTER TABLE stock_requests ADD COLUMN %s %s"
+                    % (_name, _ddl))
+        _po_cols_now2 = {row[1] for row in connection.exec_driver_sql(
+            "PRAGMA table_info(purchase_orders)")}
+        for _name, _ddl in _item_cols:
+            if _name not in _po_cols_now2:
+                connection.exec_driver_sql(
+                    "ALTER TABLE purchase_orders ADD COLUMN %s %s"
+                    % (_name, _ddl))
         # Granular per-user permissions: add columns on existing DBs and backfill
         # legacy non-admin editors (can_edit=1) once so existing accounts keep access.
         user_cols = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(users)")}
@@ -5355,9 +5400,12 @@ def _append_request_event(data, row, actor, details, action=None,
     """
     kind = "supply_request" if getattr(row, "kind", None) == "supply" else "part_request"
     logs = data.setdefault("logs", [])
+    _unreg = bool(getattr(row, "is_unregistered", 0)) or not row.part_id
     logs.append(_warehouse_event(
         actor, action or kind, action_type or kind, row.part_name, details,
-        entity_type="parts", entity_id=row.part_id, part_id=row.part_id,
+        entity_type="stock_requests" if _unreg else "parts",
+        entity_id=str(row.id) if _unreg else row.part_id,
+        part_id=row.part_id or None,
         stock_code=getattr(row, "part_code", ""), qty=row.qty,
         qty_before=qty_before, qty_after=qty_after, delta=delta,
         project=row.project_name, note=row.note,
@@ -5574,7 +5622,14 @@ def _stock_request_row(r, payload=None, po_map=None, stock_map=None):
             "canceledBy": getattr(r, "canceled_by", None) or "",
             "canceledAt": stamp(r.canceled_at),
             "completedBy": getattr(r, "completed_by", None) or "",
-            "completedAt": stamp(getattr(r, "completed_at", None))}
+            "completedAt": stamp(getattr(r, "completed_at", None)),
+            "isUnregistered": bool(getattr(r, "is_unregistered", 0)),
+            "itemMpn": getattr(r, "item_mpn", "") or "",
+            "itemManufacturer": getattr(r, "item_manufacturer", "") or "",
+            "itemValue": getattr(r, "item_value", "") or "",
+            "itemLink": getattr(r, "item_link", "") or "",
+            "similarAck": getattr(r, "similar_ack", "") or "",
+            "orderSource": getattr(r, "order_source", "") or ""}
 
 
 def _is_reviewer(user):
@@ -5829,6 +5884,219 @@ x_edit_token: Optional[str] = Header(None)):
     result = {"ok": True, "row": _stock_request_row(row, data)}
     _op_record(db, _op_id, user.username, "supply_request_create",
                result, payload=_op_payload)
+    db.commit()
+    return result
+
+
+# ==== «سفارشات من» — new order popup backend (v3.8.37) ====
+# Guided buying (SAP Ariba non-catalog pattern): search the warehouse
+# catalog first; an explicit non-catalog (unregistered) path exists and
+# the buyer (admin) completes identity at receive time. Similar-item
+# suggestions in the UI are advisory only (Mouser BOM pattern) — the
+# server never auto-substitutes; it only records the user's explicit
+# similar_ack. ERPNext Material Request pattern: stock figures are
+# returned with the created rows and the staged approval/purchase/
+# partial-receive lifecycle is reused unchanged.
+
+def _clean_item_text(value, label, max_len=200, required=False):
+    text = str(value or "").strip()
+    if required and not text:
+        raise HTTPException(status_code=400, detail=label + " الزامی است")
+    if len(text) > max_len:
+        raise HTTPException(
+            status_code=400,
+            detail="%s نمی‌تواند بیشتر از %d نویسه باشد" % (label, max_len))
+    return text
+
+
+def _clean_item_link(value):
+    link = str(value or "").strip()
+    if link and (len(link) > 2000 or not (
+            link.startswith("http://") or link.startswith("https://"))):
+        raise HTTPException(
+            status_code=400,
+            detail="لینک خرید باید با http:// یا https:// شروع شود")
+    return link
+
+
+@app.post("/api/my-orders")
+def create_my_orders(payload: dict, db: Session = Depends(get_db),
+                     user: AuthUser = Depends(require_session),
+                     x_edit_token: str = Header(default="")):
+    """Batch-create supply requests from the «سفارش جدید» popup.
+
+    One transaction, one StockRequest(kind='supply') per item. Existing
+    parts need NOT be out of stock here (unlike the part-page supply
+    request): the popup shows stock/projected figures and warns, the
+    user may still order ahead. Unregistered items carry their typed
+    identity in item_* with part_id='' until receive-time resolution.
+    """
+    require_clock_ok(db)
+    db.execute(text("BEGIN IMMEDIATE"))
+    _check_no_maintenance(db, user.username, x_edit_token)
+    _fresh = db.query(User).filter(User.username == user.username).first()
+    if not _fresh:
+        raise HTTPException(status_code=403, detail="حساب کاربری یافت نشد")
+    _op_id = _clean_op_id((payload or {}).get("opId"))
+    _op_payload = {k: v for k, v in (payload or {}).items() if k != "opId"}
+    _seen = _op_seen(db, _op_id, user.username, "my_orders_create",
+                     payload=_op_payload)
+    if _seen is not None:
+        return _seen
+    if _fresh.is_admin or _user_permissions(_fresh).get("stock_io"):
+        raise HTTPException(
+            status_code=403,
+            detail="ثبت سفارش جدید فقط برای کاربرانی است که دسترسی ورود و خروجی قطعه ندارند")
+    items = (payload or {}).get("items")
+    if not isinstance(items, list) or not items:
+        raise HTTPException(status_code=400,
+                            detail="حداقل یک قلم به سفارش اضافه کنید")
+    if len(items) > 50:
+        raise HTTPException(
+            status_code=400,
+            detail="در هر سفارش حداکثر 50 قلم مجاز است")
+    state, data = _load_state_payload(db)
+    parts_by_id = {str(p.get("id")): p for p in data.get("parts", [])
+                   if isinstance(p, dict) and p.get("id") is not None}
+    projects_by_id = {str(p.get("id")): p for p in data.get("projects", [])
+                      if isinstance(p, dict) and p.get("id") is not None}
+    # Validate EVERYTHING before inserting anything: a bad row must not
+    # leave a half-created batch behind.
+    prepared = []
+    seen_existing = {}
+    for idx, it in enumerate(items):
+        if not isinstance(it, dict):
+            raise HTTPException(status_code=400,
+                                detail="ساختار قلم %d سفارش نامعتبر است" % (idx + 1))
+        qty = _finite_number(
+            it.get("qty"),
+            "تعداد قلم %d باید بیشتر از صفر و حداکثر 1000000 باشد" % (idx + 1),
+            lo=0, hi=1000000)
+        if qty <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="تعداد قلم %d باید بیشتر از صفر باشد" % (idx + 1))
+        project_id = str(it.get("projectId") or "")
+        project_name = "بدون پروژه هدف"
+        if project_id:
+            project = projects_by_id.get(project_id)
+            if not project:
+                raise HTTPException(status_code=404,
+                                    detail="پروژه هدف پیدا نشد")
+            project_name = str(project.get("name") or project_name)
+        note = str(it.get("note") or "").strip()[:1000]
+        kind = str(it.get("kind") or it.get("type") or "").strip().lower()
+        unreg = bool(it.get("isUnregistered")) or kind in (
+            "unregistered", "new", "non_catalog", "non-catalog")
+        if unreg:
+            name = _clean_item_text(
+                it.get("name") or it.get("itemName"),
+                "نام قلم ثبت‌نشده", 200, required=True)
+            prepared.append({
+                "unreg": True, "qty": qty, "project_id": project_id,
+                "project_name": project_name, "note": note,
+                "part_id": "", "part_code": "", "part_name": name,
+                "unit": _clean_item_text(it.get("unit"), "واحد", 50) or "عدد",
+                "item_mpn": _clean_item_text(
+                    it.get("mpn") or it.get("itemMpn"), "پارت نامبر", 200),
+                "item_manufacturer": _clean_item_text(
+                    it.get("manufacturer") or it.get("itemManufacturer"),
+                    "سازنده", 200),
+                "item_value": _clean_item_text(
+                    it.get("value") or it.get("itemValue")
+                    or it.get("specs"), "مشخصات / مقدار", 200),
+                "item_link": _clean_item_link(
+                    it.get("link") or it.get("itemLink")),
+                "similar_ack": ("1" if it.get("similarAck") in (
+                    True, 1, "1", "true") else _clean_item_text(
+                        it.get("similarAck"), "تأیید بررسی مشابه", 200)),
+            })
+        else:
+            part_id = str(it.get("partId") or "")
+            part = parts_by_id.get(part_id)
+            if not part:
+                raise HTTPException(
+                    status_code=404,
+                    detail="قطعه قلم %d پیدا نشد — شاید حذف شده است؛ آن را دوباره انتخاب کنید" % (idx + 1))
+            key = (part_id, project_id)
+            if key in seen_existing:
+                # Duplicate existing part (same project): merge qty
+                # server-side too, so a direct API batch cannot create
+                # two competing rows for one need.
+                prev = prepared[seen_existing[key]]
+                prev["qty"] = _finite_number(
+                    prev["qty"] + qty,
+                    "تعداد باید بیشتر از صفر و حداکثر 1000000 باشد",
+                    lo=0, hi=1000000)
+                if note and note not in prev["note"]:
+                    prev["note"] = (prev["note"] + "؛ " + note).strip("؛ ")[:1000]
+                continue
+            seen_existing[key] = len(prepared)
+            prepared.append({
+                "unreg": False, "qty": qty, "project_id": project_id,
+                "project_name": project_name, "note": note,
+                "part_id": part_id,
+                "part_code": str(part.get("stockCode") or ""),
+                "part_name": str(part.get("name") or ""),
+                "unit": str(part.get("unit") or "عدد"),
+                "item_mpn": "", "item_manufacturer": "", "item_value": "",
+                "item_link": "", "similar_ack": "",
+            })
+    first_app = _effective_approver(
+        db, getattr(_fresh, "approver", None), user.username)
+    init_status = "awaiting_approval" if first_app else "pending"
+    rows = []
+    events = []
+    for prep in prepared:
+        row = StockRequest(
+            part_id=prep["part_id"], part_code=prep["part_code"],
+            part_name=prep["part_name"], unit=prep["unit"],
+            qty=prep["qty"], project_id=prep["project_id"],
+            project_name=prep["project_name"], note=prep["note"],
+            requester=user.username, created_at=server_now(),
+            status=init_status, kind="supply",
+            current_approver=(first_app or None), approval_history="[]",
+            is_unregistered=1 if prep["unreg"] else 0,
+            item_mpn=prep["item_mpn"],
+            item_manufacturer=prep["item_manufacturer"],
+            item_value=prep["item_value"], item_link=prep["item_link"],
+            similar_ack=prep["similar_ack"], order_source="my_orders")
+        db.add(row)
+        db.flush()
+        rows.append(row)
+        _extra = ""
+        if prep["unreg"]:
+            _extra = " — قلم ثبت‌نشده در انبار"
+            if prep["item_mpn"]:
+                _extra += " — پارت نامبر: " + prep["item_mpn"]
+            if prep["item_manufacturer"]:
+                _extra += " — سازنده: " + prep["item_manufacturer"]
+            if prep["item_value"]:
+                _extra += " — مشخصات: " + prep["item_value"]
+            if prep["item_link"]:
+                _extra += " — لینک خرید: " + prep["item_link"]
+            if prep["similar_ack"]:
+                _extra += " — بررسی قطعه مشابه توسط کاربر تأیید شد"
+        events.append(_warehouse_event(
+            user.username, "supply_request", "supply_request",
+            row.part_name,
+            "سفارش جدید (سفارشات من) ثبت شد — درخواست‌دهنده: "
+            + user.username + " — قطعه: " + row.part_name
+            + ((" — کد انبار: " + row.part_code) if row.part_code else "")
+            + _extra + " — تعداد: " + _fmt_qty(row.qty)
+            + " — پروژه: " + (row.project_name or "بدون پروژه هدف")
+            + (((" — سرپرست تایید: " + first_app)) if first_app else "")
+            + (((" — یادداشت: " + row.note)) if row.note else ""),
+            entity_type="stock_requests" if prep["unreg"] else "parts",
+            entity_id=str(row.id) if prep["unreg"] else row.part_id,
+            part_id=row.part_id or None, stock_code=row.part_code,
+            qty=row.qty, project=row.project_name, note=row.note))
+    _insert_warehouse_logs(db, events)
+    result = {"ok": True, "count": len(rows),
+              "ids": [r.id for r in rows],
+              "rows": [_stock_request_row(r, data) for r in rows]}
+    _op_record(db, _op_id, user.username, "my_orders_create", result,
+               payload=_op_payload)
     db.commit()
     return result
 
@@ -6880,7 +7148,14 @@ def _purchase_order_row(po):
             "completedAt": stamp(po.completed_at),
             "canceledBy": po.canceled_by or "",
             "canceledAt": stamp(po.canceled_at),
-            "createdAt": stamp(po.created_at)}
+            "createdAt": stamp(po.created_at),
+            "isUnregistered": bool(getattr(po, "is_unregistered", 0)),
+            "itemMpn": getattr(po, "item_mpn", "") or "",
+            "itemManufacturer": getattr(po, "item_manufacturer", "") or "",
+            "itemValue": getattr(po, "item_value", "") or "",
+            "itemLink": getattr(po, "item_link", "") or "",
+            "similarAck": getattr(po, "similar_ack", "") or "",
+            "orderSource": getattr(po, "order_source", "") or ""}
 
 
 def _parse_po_datetime(value):
@@ -7321,7 +7596,10 @@ def _canonicalize_part_sources(db, payload):
 def _po_search_text(po) -> str:
     return _search_norm(" ".join(str(x or "") for x in (
         po.part_code, po.part_name, po.order_code, po.supplier,
-        po.requester, po.project_name, po.link, po.source_ref)))
+        po.requester, po.project_name, po.link, po.source_ref,
+        getattr(po, "item_mpn", ""), getattr(po, "item_manufacturer", ""),
+        getattr(po, "item_value", ""), getattr(po, "item_link", ""),
+        "ثبت‌نشده" if getattr(po, "is_unregistered", 0) else "")))
 
 
 def _build_po_from_item(db, data, body, user, header_code=None, header_date=None, header_link="", header_supplier=""):
@@ -7356,6 +7634,15 @@ def _build_po_from_item(db, data, body, user, header_code=None, header_date=None
             raise HTTPException(status_code=409, detail="این درخواست در لیست خرید نیست")
         part_id, part_code, part_name, unit = (supply_row.part_id, supply_row.part_code,
                                                supply_row.part_name, supply_row.unit)
+        _item_fields = {
+            "is_unregistered": int(getattr(supply_row, "is_unregistered", 0) or 0),
+            "item_mpn": getattr(supply_row, "item_mpn", "") or "",
+            "item_manufacturer": getattr(supply_row, "item_manufacturer", "") or "",
+            "item_value": getattr(supply_row, "item_value", "") or "",
+            "item_link": getattr(supply_row, "item_link", "") or "",
+            "similar_ack": getattr(supply_row, "similar_ack", "") or "",
+            "order_source": getattr(supply_row, "order_source", "") or "",
+        }
         qty_needed = supply_row.qty
         requester, project_name = supply_row.requester, supply_row.project_name
         source_ref = json.dumps([{"projectName": project_name, "requester": requester}])[:8000]
@@ -7372,6 +7659,7 @@ def _build_po_from_item(db, data, body, user, header_code=None, header_date=None
         qty_needed = cleaned.get("qty_needed", cleaned["qty_ordered"])
         requester, project_name = "", ""
         source_ref = cleaned.get("source_ref", "[]")
+        _item_fields = {}
     if source_kind == "shortage":
         _dup = db.query(PurchaseOrder.id).filter(
             PurchaseOrder.source_kind == "shortage",
@@ -7399,12 +7687,14 @@ def _build_po_from_item(db, data, body, user, header_code=None, header_date=None
         supply_request_id=supply_row.id if supply_row else None,
         part_id=part_id, part_code=part_code, part_name=part_name, unit=unit,
         qty_needed=qty_needed, qty_ordered=cleaned["qty_ordered"],
-        status="ordered", link=cleaned.get("link", ""),
+        status="ordered",
+        link=cleaned.get("link", "") or _item_fields.get("item_link", ""),
         price=cleaned["price"], order_date=cleaned["order_date"],
         order_code=cleaned["order_code"], source_ref=source_ref,
         requester=requester, project_name=project_name,
         supplier=po_sup, vendor_id=v_obj.id if v_obj else None,
-        ordered_by=user.username, ordered_at=now_dt, created_at=now_dt)
+        ordered_by=user.username, ordered_at=now_dt, created_at=now_dt,
+        **_item_fields)
     po.search_text = _po_search_text(po)
     db.add(po)
     db.flush()
@@ -7593,6 +7883,134 @@ def edit_purchase_order(po_id: int, payload: dict, db: Session = Depends(get_db)
 
 
 
+def _resolve_unregistered_po(db, data, po, body, user):
+    """Receive-time identity resolution for an unregistered PO (v3.8.37).
+
+    The admin either links an existing part or registers a new one
+    (qty=0, created in this same transaction — the receive that
+    follows adds the received qty exactly once). Backfills
+    part_id/part_code on the PO and its supply request. Anything
+    unresolved/invalid is a Persian 400 and nothing is received.
+    """
+    resolve = body.get("resolve") if isinstance(body, dict) else None
+    if not isinstance(resolve, dict):
+        resolve = {}
+        if body.get("resolveMode") or body.get("linkPartId") \
+                or body.get("newStockCode"):
+            resolve = {"mode": body.get("resolveMode") or "",
+                       "partId": body.get("linkPartId") or "",
+                       "stockCode": body.get("newStockCode") or "",
+                       "palletId": body.get("newPalletId") or ""}
+    mode = str(resolve.get("mode") or "").strip().lower()
+    parts = [p for p in data.get("parts", []) if isinstance(p, dict)]
+    if mode in ("link", "existing") or (not mode and resolve.get("partId")):
+        part_id = str(resolve.get("partId") or "")
+        part = next((p for p in parts if str(p.get("id")) == part_id), None)
+        if not part:
+            raise HTTPException(
+                status_code=400,
+                detail="قطعه موجود برای اتصال این قلم ثبت‌نشده پیدا نشد — قطعه را دوباره انتخاب کنید")
+        created = False
+    elif mode in ("register", "new", "create"):
+        stock_code = _clean_item_text(resolve.get("stockCode"),
+                                      "کد انبار", 100, required=True)
+        owner = next((p for p in parts
+                      if str(p.get("stockCode") or "").strip().lower()
+                      == stock_code.lower()), None)
+        if owner:
+            raise HTTPException(
+                status_code=400,
+                detail="این کد انبار قبلاً به «%s» داده شده است"
+                       % str(owner.get("name") or ""))
+        pallet_id = str(resolve.get("palletId") or "")
+        pallet = next((p for p in data.get("pallets", [])
+                       if isinstance(p, dict)
+                       and str(p.get("id")) == pallet_id), None)
+        if not pallet:
+            raise HTTPException(
+                status_code=400,
+                detail="پالت قطعه جدید را انتخاب کنید — هر قطعه باید در یک پالت قرار بگیرد")
+        if pallet.get("singlePart"):
+            other = next((p for p in parts
+                          if str(p.get("palletId") or "") == pallet_id
+                          and str(p.get("stockCode") or "").strip()
+                          and str(p.get("stockCode")).strip() != stock_code),
+                         None)
+            if other:
+                raise HTTPException(
+                    status_code=400,
+                    detail="این پالت مختص یک کد انبار است (کد فعلی: «%s») و کد «%s» را نمی‌پذیرد"
+                           % (str(other.get("stockCode")).strip(), stock_code))
+        location_id = str(resolve.get("locationId")
+                          or resolve.get("categoryId") or "")
+        if location_id and not any(
+                isinstance(n, dict) and str(n.get("id")) == location_id
+                for n in data.get("tree", [])):
+            raise HTTPException(status_code=400,
+                                detail="گروه انتخاب‌شده پیدا نشد")
+        name = _clean_item_text(resolve.get("name") or po.part_name,
+                                "نام قطعه", 200, required=True)
+        mpn = _clean_item_text(
+            resolve.get("mpn") or resolve.get("itemMpn")
+            or getattr(po, "item_mpn", ""), "پارت نامبر", 200)
+        manufacturer = _clean_item_text(
+            resolve.get("manufacturer") or resolve.get("itemManufacturer")
+            or getattr(po, "item_manufacturer", ""), "سازنده", 200)
+        value = _clean_item_text(
+            resolve.get("value") or resolve.get("itemValue")
+            or getattr(po, "item_value", ""), "مشخصات / مقدار", 200)
+        link = _clean_item_link(
+            resolve.get("link") or resolve.get("itemLink")
+            or getattr(po, "item_link", "") or po.link or "")
+        unit = _clean_item_text(resolve.get("unit") or po.unit,
+                                "واحد", 50) or "عدد"
+        new_id = secrets.token_urlsafe(9)
+        while any(str(p.get("id")) == new_id for p in parts):
+            new_id = secrets.token_urlsafe(9)
+        attrs = {}
+        if manufacturer:
+            attrs["سازنده"] = manufacturer
+        part = {"id": new_id, "stockCode": stock_code, "name": name,
+                "value": value, "locationId": location_id or None,
+                "palletId": pallet_id, "projectRef": None, "qty": 0,
+                "unit": unit, "buyDate": "",
+                "source": getattr(po, "supplier", "") or "",
+                "price": None, "note": "", "attrs": attrs,
+                "lowMin": None, "imgLink": link, "imgLink2": "",
+                "partNumber": mpn}
+        data.setdefault("parts", []).append(part)
+        created = True
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="این قلم در انبار ثبت‌نشده است — هنگام دریافت، آن را به یک قطعه موجود وصل کنید یا به‌عنوان قطعه جدید ثبت کنید")
+    po.part_id = str(part.get("id"))
+    po.part_code = str(part.get("stockCode") or "")
+    po.search_text = _po_search_text(po)
+    if po.supply_request_id:
+        supply_row = db.query(StockRequest).filter(
+            StockRequest.id == po.supply_request_id).first()
+        if supply_row is not None:
+            supply_row.part_id = po.part_id
+            supply_row.part_code = po.part_code
+    data.setdefault("logs", []).append(_warehouse_event(
+        user.username, "add" if created else "edit",
+        "part_add" if created else "purchase_receive",
+        str(part.get("name") or po.part_name),
+        ("قطعه جدید هنگام دریافت سفارش ثبت‌نشده ثبت شد — نام: "
+         + str(part.get("name") or "") + " — کد انبار: " + po.part_code
+         + " — کد سفارش: " + po.order_code)
+        if created else
+        ("قلم ثبت‌نشده هنگام دریافت به قطعه موجود وصل شد — قطعه: "
+         + str(part.get("name") or "") + " — کد انبار: " + po.part_code
+         + " — کد سفارش: " + po.order_code),
+        entity_type="parts", entity_id=po.part_id, part_id=po.part_id,
+        stock_code=po.part_code, qty=0 if created else None,
+        project=po.project_name, purchase_order_code=po.order_code))
+    trim_state_payload(data)
+    return part
+
+
 @app.post("/api/purchase-orders/{po_id}/complete")
 def complete_purchase_order(po_id: int, payload: dict = None, db: Session = Depends(get_db),
                             user: AuthUser = Depends(require_session),
@@ -7638,9 +8056,20 @@ def complete_purchase_order(po_id: int, payload: dict = None, db: Session = Depe
             detail="تعداد دریافتی نمی‌تواند از مقدار باقی‌ماندهٔ سفارش بیشتر باشد")
     state, data = _load_state_payload(db)
     part = next((p for p in data.get("parts", []) if isinstance(p, dict)
-                 and str(p.get("id")) == str(po.part_id)), None)
+                 and str(p.get("id")) == str(po.part_id)), None) \
+        if po.part_id else None
     if not part:
-        raise HTTPException(status_code=404, detail="قطعه ثبت‌شده در انبار پیدا نشد")
+        # v3.8.37: an unregistered item (or one whose linked part was
+        # deleted) must be resolved by the admin in this same
+        # transaction before any stock is added. Closing short with
+        # zero received adds no stock, so it needs no resolution.
+        if getattr(po, "is_unregistered", 0) and received > 0:
+            part = _resolve_unregistered_po(db, data, po, body, user)
+        elif getattr(po, "is_unregistered", 0) and close_order \
+                and received == 0:
+            part = {"id": "", "qty": 0}
+        else:
+            raise HTTPException(status_code=404, detail="قطعه ثبت‌شده در انبار پیدا نشد")
     try:
         on_hand = float(part.get("qty") or 0)
     except (TypeError, ValueError):
@@ -9371,17 +9800,25 @@ def edit_stock_request(rid: int, payload: dict, db: Session = Depends(get_db),
         project_name = str(project.get("name") or project_name)
     note = str(body.get("note") or "").strip()[:1000]
     # Re-check the stock premise at edit time (historical limitation):
-    # a supply request is only for an out-of-stock part, and a deduct
-    # request may not exceed what is available now.
-    _on_hand, available = _stock_request_stock(data, row.part_id)
-    if available is None:
+    # a part-page supply request is only for an out-of-stock part, and
+    # a deduct request may not exceed what is available now.
+    # v3.8.37: «سفارشات من» orders (order_source='my_orders') and
+    # unregistered items have no such premise — ordering ahead of
+    # need / a not-yet-registered item is the whole point.
+    _unreg = bool(getattr(row, "is_unregistered", 0))
+    _my_order = getattr(row, "order_source", "") == "my_orders"
+    _on_hand, available = (None, None) if _unreg else \
+        _stock_request_stock(data, row.part_id)
+    if not _unreg and available is None:
         raise HTTPException(status_code=404, detail="قطعه پیدا نشد")
-    if getattr(row, "kind", None) == "supply" and available > 0:
+    if getattr(row, "kind", None) == "supply" and not _my_order \
+            and not _unreg and available > 0:
         raise HTTPException(
             status_code=400,
             detail="این قطعه اکنون موجود است (موجودی قابل دسترس: %s) — درخواست تامین دیگر لازم نیست؛ آن را لغو کنید"
                    % _fmt_qty(available))
-    if getattr(row, "kind", None) != "supply" and qty > available:
+    if getattr(row, "kind", None) != "supply" and available is not None \
+            and qty > available:
         raise HTTPException(
             status_code=400,
             detail="تعداد بیشتر از موجودی قابل دسترس است (موجودی قابل دسترس: %s)"
@@ -9397,6 +9834,40 @@ def edit_stock_request(rid: int, payload: dict, db: Session = Depends(get_db),
     if note != row.note:
         changes.append({"label": "یادداشت", "before": row.note or "",
                         "after": note})
+    # v3.8.37: unregistered identity is editable by its owner while
+    # pending; an existing part's identity is immutable here.
+    _item_edits = {}
+    if _unreg:
+        _specs = (("name", "نام قلم", "part_name", 200, True),
+                  ("mpn", "پارت نامبر", "item_mpn", 200, False),
+                  ("itemMpn", "پارت نامبر", "item_mpn", 200, False),
+                  ("manufacturer", "سازنده", "item_manufacturer", 200, False),
+                  ("itemManufacturer", "سازنده", "item_manufacturer", 200, False),
+                  ("value", "مشخصات / مقدار", "item_value", 200, False),
+                  ("itemValue", "مشخصات / مقدار", "item_value", 200, False),
+                  ("unit", "واحد", "unit", 50, False))
+        for _key, _label, _attr, _max, _req in _specs:
+            if _key in body:
+                _val = _clean_item_text(body.get(_key), _label, _max,
+                                        required=_req)
+                if _attr == "unit" and not _val:
+                    _val = "عدد"
+                _item_edits[_attr] = (_label, _val)
+        if "link" in body or "itemLink" in body:
+            _item_edits["item_link"] = (
+                "لینک خرید",
+                _clean_item_link(body.get("link", body.get("itemLink"))))
+        if "similarAck" in body:
+            _ack = body.get("similarAck")
+            _item_edits["similar_ack"] = (
+                "تأیید بررسی مشابه",
+                "1" if _ack in (True, 1, "1", "true")
+                else _clean_item_text(_ack, "تأیید بررسی مشابه", 200))
+        for _attr, (_label, _val) in _item_edits.items():
+            if _val != (getattr(row, _attr, "") or ""):
+                changes.append({"label": _label,
+                                "before": getattr(row, _attr, "") or "",
+                                "after": _val})
     if not changes:
         db.commit()
         return {"ok": True, "version": state.version, "row": _stock_request_row(row, data),
@@ -9405,11 +9876,15 @@ def edit_stock_request(rid: int, payload: dict, db: Session = Depends(get_db),
     row.project_id = project_id
     row.project_name = project_name
     row.note = note
+    for _attr, (_label, _val) in _item_edits.items():
+        setattr(row, _attr, _val)
     # Editing qty/project after a supervisor approved resets the
     # approval chain: the approval was for the old content (A12).
     _hist = _parse_approval_history(
         getattr(row, "approval_history", "[]"))
-    _material = any(c["label"] in ("تعداد", "پروژه") for c in changes)
+    _material = any(c["label"] in (
+        "تعداد", "پروژه", "نام قلم", "پارت نامبر", "سازنده",
+        "مشخصات / مقدار", "واحد", "لینک خرید") for c in changes)
     if _material and _hist:
         _requester = db.query(User).filter(
             User.username == row.requester).first()
@@ -15014,7 +15489,9 @@ _SERVER_TABLE_SPECS = (
      ("id", "part_id", "part_code", "part_name", "unit", "qty", "project_id", "project_name",
       "note", "requester", "created_at", "status", "kind", "approved_by", "approved_at",
       "rejected_by", "rejected_at", "canceled_by", "canceled_at", "completed_by", "completed_at",
-      "current_approver", "approval_history")),
+      "current_approver", "approval_history", "is_unregistered", "item_mpn",
+      "item_manufacturer", "item_value", "item_link", "similar_ack",
+      "order_source")),
     ("server_time", ServerTime,
      ("id", "offset_seconds", "source", "synced_at", "last_error", "provider", "clock_source", "clock_ok")),
     ("backup_config", BackupConfig,
@@ -15037,7 +15514,9 @@ _SERVER_TABLE_SPECS = (
       "status", "link", "price", "order_date", "order_code", "source_ref",
       "requester", "project_name", "supplier", "vendor_id", "ordered_by",
       "ordered_at", "completed_by", "completed_at", "canceled_by",
-      "canceled_at", "created_at", "search_text", "closed_short_zero")),
+      "canceled_at", "created_at", "search_text", "closed_short_zero",
+      "is_unregistered", "item_mpn", "item_manufacturer", "item_value",
+      "item_link", "similar_ack", "order_source")),
     ("vendors", Vendor,
      ("id", "name", "norm_key", "website", "phone", "mobile",
       "contact_person", "address", "category_tags", "notes",
@@ -15051,7 +15530,7 @@ _SERVER_TABLE_SPECS = (
       "created_at", "updated_at")),
 )
 _INT_COLS = {"id", "interval_hours", "interval_minutes", "latest_size",
-             "supply_request_id", "vendor_id", "size"}
+             "supply_request_id", "vendor_id", "size", "is_unregistered"}
 # v88: stock_requests.qty is a float quantity — restore must accept 2.5
 # as well as an int 3 from a backup made before the change.
 _FLOAT_COLS = {"qty", "qty_needed", "qty_ordered", "qty_received",

@@ -1739,6 +1739,16 @@ body.light .live-sync-pill .ls-x:hover{background:rgba(15,23,42,.08)}
 .pur-kpi-lbl{font-size:11.5px;color:var(--muted);font-weight:700;}
 .pur-kpi-val{font-size:20px;font-weight:800;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;}
 .pur-kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.myord-row{border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--panel2);display:flex;flex-direction:column;gap:10px;}
+.myord-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;}
+.myord-hits{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:300px;overflow:auto;}
+.myord-hit,.myord-chip{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel);}
+.myord-warn{border:1px solid var(--amber);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.9;background:var(--panel);}
+.myord-similar{border:1px dashed var(--amber);border-radius:10px;padding:10px;background:var(--panel);}
+.myord-specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;}
+.myord-spec{border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel2);display:flex;flex-direction:column;gap:2px;}
+.myord-spec span{font-size:11px;color:var(--muted);}
+.pur-kpi-new{border-style:dashed;}
 .pur-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:10px 13px;margin-bottom:12px;}
 .pur-list-bar{margin-bottom:12px;}
 .pur-sup-modal{width:1080px!important;max-width:96vw;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;}
@@ -2334,7 +2344,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.36</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.37</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -2418,7 +2428,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
       <button id="tab-pal" class="tab" data-route="pal" onclick="return tabClick(event,'pal')" onauxclick="return tabClick(event,'pal')">پالت‌ها</button>
       <button id="tab-prj" class="tab" data-route="prj" onclick="return tabClick(event,'prj')" onauxclick="return tabClick(event,'prj')">پروژه‌ها</button>
       <button id="tab-log" class="tab" data-route="log" onclick="return tabClick(event,'log')" onauxclick="return tabClick(event,'log')">تاریخچه انبار</button>
-      <button id="tab-track" class="tab" style="display:none" data-route="track" onclick="return tabClick(event,'track')" onauxclick="return tabClick(event,'track')">📦 پیگیری سفارشات</button>
+      <button id="tab-track" class="tab" style="display:none" data-route="track" onclick="return tabClick(event,'track')" onauxclick="return tabClick(event,'track')">📦 سفارشات من</button>
       <button id="tab-pur" class="tab" style="display:none" data-route="pur" onclick="return tabClick(event,'pur')" onauxclick="return tabClick(event,'pur')">🛒 مدیریت خرید</button>
       <button id="tab-set" class="tab" data-route="set" onclick="return tabClick(event,'set')" onauxclick="return tabClick(event,'set')">⚙ تنظیمات</button>
       <div id="tabBacks" class="tab-backs"></div>
@@ -6225,7 +6235,7 @@ function navBackLabel(){
     const sec=s.logSection==='events'?'رویدادهای انبار':(s.logSection==='users'?'فعالیت کاربران':null);
     return {t:sec?('↩ بازگشت به '+sec):'↩ بازگشت به تاریخچه انبار',fn:'navBack()'};
   }
-  if(s.view==='track')return {t:'↩ بازگشت به پیگیری سفارشات',fn:'navBack()'};
+  if(s.view==='track')return {t:'↩ بازگشت به سفارشات من',fn:'navBack()'};
   if(s.view==='pur')return {t:'↩ بازگشت به مدیریت خرید',fn:'navBack()'};
   if(s.view==='set')return {t:'↩ بازگشت به تنظیمات',fn:'navBack()'};
   return {t:'↩ بازگشت',fn:'navBack()'};
@@ -15526,7 +15536,7 @@ function openIntermediatePart(id){
 function openProjectFromPart(id){navPush();ui.partId=null;ui.view='prj';ui.prjSel=id;syncTabs();updateSidebarVis();renderView();}
 function openProjectFromPartX(partId){navPush();ui.view='prj';ui.partId=partId;renderView();}
 function backToParts(){if(NAV_STACK.length){navBack();return;}ui.partId=null;renderView();}
-const SEARCH_PLACEHOLDERS={inv:'جستجو در قطعات… (Ctrl+K)',pal:'جستجو در پالت‌ها… (Ctrl+K)',prj:'جستجو در پروژه‌ها… (Ctrl+K)',log:'جستجو در تاریخچه… (Ctrl+K)',track:'جستجو در پیگیری سفارشات و تاییدیه‌ها… (Ctrl+K)',pur:'جستجو در خریدها (قطعه، کد، سفارش، کاربر، فروشگاه)… (Ctrl+K)'};
+const SEARCH_PLACEHOLDERS={inv:'جستجو در قطعات… (Ctrl+K)',pal:'جستجو در پالت‌ها… (Ctrl+K)',prj:'جستجو در پروژه‌ها… (Ctrl+K)',log:'جستجو در تاریخچه… (Ctrl+K)',track:'جستجو در سفارشات من و تاییدیه‌ها… (Ctrl+K)',pur:'جستجو در خریدها (قطعه، کد، سفارش، کاربر، فروشگاه)… (Ctrl+K)'};
 function syncSearchForTab(){
   const wrap=document.getElementById('searchWrap');
   if(wrap)wrap.style.display=(ui.view==='set'||(ui.view==='log'&&!ui.logSection))?'none':'';
@@ -15663,7 +15673,7 @@ function tabClick(event,tab){
   return false;
 }
 function switchTab(tab,opts){
-  opts=opts||{};if(tab==='pur'&&!(API_AUTH&&API_AUTH.isAdmin)){toast('مدیریت خرید فقط برای ادمین است','err');return;}if(tab==='track'&&(!API_AUTH||API_AUTH.isAdmin)){toast('پیگیری سفارشات فقط برای کاربران سامانه است','err');return;}try{if(typeof purCalClose==='function')purCalClose();if(typeof jcalClose==='function')jcalClose();}catch(e){}cleanupGridControls();navClear();RPT.active=false;RPT.allPending=false;RPT.history=false;RPT.order=null;RPT.aggId=null;RPT.aggList=false;ui.view=tab;ui.partId=null;ui.prjSel=null;ui.mgmt=false;ui.palMgmt=false;if(tab==='pal')ui.palletSel=null;if(tab==='pur'&&typeof PUR!=='undefined'&&(PUR.view==='vendors'||PUR.view==='vendor_detail')){PUR.view='main';PUR.vendorId=null;}document.getElementById('tab-inv').classList.toggle('active',tab==='inv');document.getElementById('tab-pal').classList.toggle('active',tab==='pal');document.getElementById('tab-prj').classList.toggle('active',tab==='prj');document.getElementById('tab-log').classList.toggle('active',tab==='log');document.getElementById('tab-set').classList.toggle('active',tab==='set');var _tb=document.getElementById('tab-track');if(_tb)_tb.classList.toggle('active',tab==='track');var _pb=document.getElementById('tab-pur');if(_pb)_pb.classList.toggle('active',tab==='pur');syncSearchForTab();updateSidebarVis();if(tab==='log'){ui.logSection=null;renderLogTree();}else renderActiveTree();stopClockTicker();renderView();
+  opts=opts||{};if(tab==='pur'&&!(API_AUTH&&API_AUTH.isAdmin)){toast('مدیریت خرید فقط برای ادمین است','err');return;}if(tab==='track'&&(!API_AUTH||API_AUTH.isAdmin)){toast('سفارشات من فقط برای کاربران سامانه است','err');return;}try{if(typeof purCalClose==='function')purCalClose();if(typeof jcalClose==='function')jcalClose();}catch(e){}cleanupGridControls();navClear();RPT.active=false;RPT.allPending=false;RPT.history=false;RPT.order=null;RPT.aggId=null;RPT.aggList=false;ui.view=tab;ui.partId=null;ui.prjSel=null;ui.mgmt=false;ui.palMgmt=false;if(tab==='pal')ui.palletSel=null;if(tab==='pur'&&typeof PUR!=='undefined'&&(PUR.view==='vendors'||PUR.view==='vendor_detail')){PUR.view='main';PUR.vendorId=null;}document.getElementById('tab-inv').classList.toggle('active',tab==='inv');document.getElementById('tab-pal').classList.toggle('active',tab==='pal');document.getElementById('tab-prj').classList.toggle('active',tab==='prj');document.getElementById('tab-log').classList.toggle('active',tab==='log');document.getElementById('tab-set').classList.toggle('active',tab==='set');var _tb=document.getElementById('tab-track');if(_tb)_tb.classList.toggle('active',tab==='track');var _pb=document.getElementById('tab-pur');if(_pb)_pb.classList.toggle('active',tab==='pur');syncSearchForTab();updateSidebarVis();if(tab==='log'){ui.logSection=null;renderLogTree();}else renderActiveTree();stopClockTicker();renderView();
   if(!opts.fromHistory){
     try{
       const st={invNav:0,view:tab};
@@ -19223,7 +19233,7 @@ function renderSettings(){
   const notifLabel=notifPerm==='granted'?'فعال (نمایش روی دسکتاپ)':(notifPerm==='denied'?'مسدود در مرورگر':(notifPerm==='default'?'نیاز به تایید مرورگر':'پشتیبانی نمی‌شود'));
   const notifBtn=(notifPerm==='default')?'<button onclick="invRequestDesktopNotif()">🔔 فعال‌سازی اعلان کروم</button>':'';
   let h=`<div class="toolbar"><div class="scope">⚙ تنظیمات</div></div><div class="set-grid">`;
-  h+=`<div class="set-card"><div class="card-head"><div class="set-ico">👤</div><div><h3>حساب کاربری</h3><div class="card-sub">${esc(API_AUTH.user)}</div></div><span class="card-badge ${roleBadge}">${esc(isAdmin?'ادمین':(permCanEdit()?'دارای دسترسی':'فقط خواندنی'))}</span></div><div class="card-meta"><div class="cm-row"><span>نام کاربری</span><b>${esc(API_AUTH.user)}</b></div><div class="cm-row"><span>نوع دسترسی</span><b>${esc(role)}</b></div>${!isAdmin&&API_AUTH.approver?`<div class="cm-row"><span>تاییدکننده (سرپرست)</span><b>👤 ${esc(API_AUTH.approver)}</b></div>`:''}<div class="cm-row"><span>اعلان دسکتاپ کروم</span><b>${esc(notifLabel)}</b></div><div class="cm-row"><span>تاریخ ایجاد حساب</span><b>${esc(acctCreated())}</b></div></div><div class="set-actions">${!isAdmin?'<button class="primary grow" onclick="openMyPermissionsModal()">🛡 مشاهدهٔ دسترسی‌ها</button><button onclick="switchTab(\'track\')">📦 پیگیری سفارشات</button>':''}${notifBtn}<button class="danger grow" onclick="logout()">خروج از حساب</button></div></div>`;
+  h+=`<div class="set-card"><div class="card-head"><div class="set-ico">👤</div><div><h3>حساب کاربری</h3><div class="card-sub">${esc(API_AUTH.user)}</div></div><span class="card-badge ${roleBadge}">${esc(isAdmin?'ادمین':(permCanEdit()?'دارای دسترسی':'فقط خواندنی'))}</span></div><div class="card-meta"><div class="cm-row"><span>نام کاربری</span><b>${esc(API_AUTH.user)}</b></div><div class="cm-row"><span>نوع دسترسی</span><b>${esc(role)}</b></div>${!isAdmin&&API_AUTH.approver?`<div class="cm-row"><span>تاییدکننده (سرپرست)</span><b>👤 ${esc(API_AUTH.approver)}</b></div>`:''}<div class="cm-row"><span>اعلان دسکتاپ کروم</span><b>${esc(notifLabel)}</b></div><div class="cm-row"><span>تاریخ ایجاد حساب</span><b>${esc(acctCreated())}</b></div></div><div class="set-actions">${!isAdmin?'<button class="primary grow" onclick="openMyPermissionsModal()">🛡 مشاهدهٔ دسترسی‌ها</button><button onclick="switchTab(\'track\')">📦 سفارشات من</button>':''}${notifBtn}<button class="danger grow" onclick="logout()">خروج از حساب</button></div></div>`;
   if(isAdmin)h+=usersCard(usersArr);
   h+=serverClockCard(isAdmin);
   h+=scaleCard();
@@ -20422,8 +20432,8 @@ function reqTableHTML(){
     }
     h+='<tr>'
       +'<td class="num" style="white-space:nowrap">'+fmtTime(r.createdAt)+'</td>'
-      +'<td>'+(r.kind==='supply'?'📦 تامین':'📥 کسر')+'</td>'
-      +'<td><b>'+esc(r.partName)+'</b></td>'
+      +'<td>'+(r.kind==='supply'?'📦 تامین':'📥 کسر')+unregBadgeHTML(r)+'</td>'
+      +'<td><b>'+esc(r.partName)+'</b>'+itemMetaHTML(r)+'</td>'
       +'<td>'+esc(r.partCode||'—')+'</td>'
       +'<td class="num"><b>'+faNum(r.qty)+'</b> '+esc(r.unit||'')+'</td>'
       +'<td class="num" title="موجودی کل / موجودی قابل دسترس">'+(r.stockQty!=null?('<b style="color:var(--green)">'+faNum(r.stockQty)+'</b> <span class="muted">/ '+faNum(r.availableQty!=null?r.availableQty:r.stockQty)+'</span>'):'<span style="color:var(--muted)">—</span>')+'</td>'
@@ -20772,10 +20782,10 @@ function reqExport(){
              ['تاریخ و ساعت خروجی',fmtTime(serverNowISO())],
              ['تعداد درخواست‌های در انتظار تأیید',REQ.rows.length],
              ['تهیه‌کننده',(API_AUTH&&API_AUTH.user)||'']];
-  var head=['ردیف','تاریخ درخواست','نوع درخواست','نام قطعه','کد انبار','تعداد','واحد','موجودی کل','موجودی قابل دسترس','پروژه‌ی هدف','تحویل‌گیرنده','یادداشت','وضعیت درخواست','کد وضعیت','تاریخ تصمیم','تأیید‌کننده / رد‌کننده'];
+  var head=['ردیف','تاریخ درخواست','نوع درخواست','ثبت‌نشده','نام قطعه','کد انبار','پارت نامبر','سازنده','مشخصات / مقدار','لینک قلم','تعداد','واحد','موجودی کل','موجودی قابل دسترس','پروژه‌ی هدف','تحویل‌گیرنده','یادداشت','وضعیت درخواست','کد وضعیت','تاریخ تصمیم','تأیید‌کننده / رد‌کننده'];
   var rows=REQ.rows.slice().sort(function(a,b){return b.id-a.id;}).map(function(r,i){
     var ts=reqDecisionAt(r);
-    return [i+1,fmtTime(r.createdAt),(r.kind==='supply'?'تامین':'کسر'),r.partName,r.partCode||'',r.qty,r.unit||'',(r.stockQty!=null?r.stockQty:''),(r.availableQty!=null?r.availableQty:''),r.projectName||'',r.requester,r.note||'',reqStatusText(r),r.status||'',ts?fmtTime(ts):'',reqDecisionActor(r)];
+    return [i+1,fmtTime(r.createdAt),(r.kind==='supply'?'تامین':'کسر'),r.isUnregistered?'بله':'خیر',r.partName,r.partCode||'',r.itemMpn||'',r.itemManufacturer||'',r.itemValue||'',r.itemLink||'',r.qty,r.unit||'',(r.stockQty!=null?r.stockQty:''),(r.availableQty!=null?r.availableQty:''),r.projectName||'',r.requester,r.note||'',reqStatusText(r),r.status||'',ts?fmtTime(ts):'',reqDecisionActor(r)];
   });
   lmXlsx(title,head,rows,'درخواست-کسر-'+stamp+'.xlsx');
 }
@@ -21098,8 +21108,11 @@ function purBuildDataset(){
       uid:(stage==='pending_supply'?'psup:':'su:')+r.id, key:'su:'+r.id,
       viewKind:'main', stage:stage, sourceType:'supply', reason:'supply',
       supplyId:r.id, po:null, partId:r.partId,
-      code:r.partCode||'—', name:r.partName, value:p?(p.value||''):'', unit:r.unit||'عدد',
-      catId:cid, catPath:cid!=='__none'?pathOf(cid):'بدون گروه',
+      isUnregistered:!!r.isUnregistered, itemMpn:r.itemMpn||'',
+      itemManufacturer:r.itemManufacturer||'', itemValue:r.itemValue||'',
+      itemLink:r.itemLink||'',
+      code:r.partCode||'—', name:r.partName, value:p?(p.value||''):(r.itemValue||''), unit:r.unit||'عدد',
+      catId:cid, catPath:cid!=='__none'?pathOf(cid):(r.isUnregistered?'ثبت‌نشده در انبار':'بدون گروه'),
       supplier:p?String(p.source||'').trim():'',
       need:parseFloat(r.qty)||0, stock:(r.availableQty!=null?r.availableQty:(p?availableOf(p):0)),
       short:parseFloat(r.qty)||0, orderedQty:0, qtyReceived:0,
@@ -21110,7 +21123,7 @@ function purBuildDataset(){
       orderList:[], sources:[{orderCode:'',orderKind:'supply',projectName:prName||'',need:r.qty}],
       hasPendingRsv:false, pendingRsvQty:0,
       hasStockedSub:!!(ss&&ss.stocked&&ss.stocked.length),
-      link:'', price:null, orderCode:'', note:r.note||'',
+      link:r.itemLink||'', price:null, orderCode:'', note:r.note||'',
       createdAt:r.createdAt||'', dateISO:purNormDateISO(r.createdAt), dateTs:purDateTsVal(r.createdAt)
     };
   }
@@ -21153,8 +21166,11 @@ function purBuildDataset(){
       viewKind:po.status==='ordered'?'pending':'history',
       stage:po.status, sourceType:po.status, reason:po.sourceKind||'shortage',
       supplyId:po.supplyRequestId||null, po:po, partId:po.partId,
-      code:po.partCode||'—', name:po.partName, value:p?(p.value||''):'', unit:po.unit||'عدد',
-      catId:cid, catPath:cid!=='__none'?pathOf(cid):'بدون گروه',
+      isUnregistered:!!po.isUnregistered, itemMpn:po.itemMpn||'',
+      itemManufacturer:po.itemManufacturer||'', itemValue:po.itemValue||'',
+      itemLink:po.itemLink||'',
+      code:po.partCode||'—', name:po.partName, value:p?(p.value||''):(po.itemValue||''), unit:po.unit||'عدد',
+      catId:cid, catPath:cid!=='__none'?pathOf(cid):(po.isUnregistered&&!po.partId?'ثبت‌نشده در انبار':'بدون گروه'),
       supplier:(po.supplier&&String(po.supplier).trim())||(p?String(p.source||'').trim():''),
       need:parseFloat(po.qtyNeeded)||parseFloat(po.qtyOrdered)||0,
       stock:p?availableOf(p):0,
@@ -21233,7 +21249,9 @@ function purItemMatchesFilter(it,skipKey){
         it.code,it.name,it.value,it.catPath,it.projectFullNames||it.projectName,it.supplier,
         it.orderCode,it.requester,(it.po&&it.po.orderedBy)||'',
         it.orderList.map(function(o){return o.orderCode+' '+o.projectName;}).join(' '),
-        it.note||'',purStageLabel(it.stage),it.link||''
+        it.note||'',purStageLabel(it.stage),it.link||'',
+        it.itemMpn||'',it.itemManufacturer||'',it.itemValue||'',it.itemLink||'',
+        it.isUnregistered?'ثبت‌نشده':''
       ].join(' ')));
       for(var ti=0;ti<tokens.length;ti++){
         if(hay.indexOf(tokens[ti])<0)return false;
@@ -21911,14 +21929,14 @@ function purTableSectionHTML(items){
         var po=it.po;
         poInfo='<div><b>'+esc(po.orderCode)+'</b></div>'
           +(po.price!=null?'<div class="muted" style="font-size:11.5px">مبلغ: '+faNum(po.price)+'</div>':'')
-          +(po.link?'<div><a href="'+esc(po.link)+'" target="_blank" rel="noopener">🔗 لینک خرید</a></div>':'');
+          +(safeHttpLink(po.link)?'<div><a href="'+esc(safeHttpLink(po.link))+'" target="_blank" rel="noopener noreferrer">🔗 لینک خرید</a></div>':'');
       }else if(it.orderedQty){
         poInfo='<span class="muted">در حال تامین: '+faNum(it.orderedQty)+'</span>';
       }
       var partHtml=(it.partId&&it.stage!=='manual')
         ?('<a href="#" onclick="purOpenPart(\''+esc(jsStr(it.partId))+'\');return false"><b>'+esc(it.name)+'</b></a>')
         :('<b>'+esc(it.name)+'</b>');
-      partHtml+='<div class="muted" style="font-size:11px">'+(it.code&&it.code!=='—'?esc(it.code):'')+(it.value?' · '+esc(it.value):'')+'</div>';
+      partHtml+=unregBadgeHTML(it)+'<div class="muted" style="font-size:11px">'+(it.code&&it.code!=='—'?esc(it.code):(it.isUnregistered?'ثبت‌نشده در انبار':''))+(it.value?' · '+esc(it.value):'')+'</div>'+itemMetaHTML(it);
       var needHtml='<b class="num">'+liveNum('pur:'+it.key+':need',it.need)+'</b>';
       var stockHtml='<span class="num" style="color:'+(it.stock>0?'var(--green)':'var(--muted)')+'">'+(it.partId?liveNum('part:'+it.partId+':avail',it.stock):faNum(it.stock))+'</span>';
       var buyQtyHtml=it.stage==='completed'
@@ -22038,9 +22056,14 @@ function purSupRowsForExcel(rows){
     return [
       idx+1,
       stageNames[it.stage]||purStageLabel(it.stage),
+      it.reason==='supply'?'تامین':(it.reason==='manual'?'ثبت‌نشده (BOM)':'کسری'),
+      it.isUnregistered?'بله':'خیر',
       it.code||'—',
       it.name||'',
+      it.itemMpn||'',
+      it.itemManufacturer||'',
       it.value||'',
+      it.itemLink||'',
       it.catPath||'بدون گروه',
       it.projectFullNames||it.projectName||'بدون پروژه هدف',
       ords||'—',
@@ -22064,7 +22087,7 @@ function purExportSupplierExcel(supKey){
     ['تعداد اقلام',grp.rows.length],
     ['مجموع تعداد خرید',grp.totalQty]
   ];
-  var head=['ردیف','مرحله / نوع','کد انبار','نام قطعه','مقدار / مشخصات','دسته‌بندی','پروژه هدف','سفارش تولید','کاربر','نیاز کل','موجودی','تعداد خرید','واحد','لینک خرید','توضیحات'];
+  var head=['ردیف','مرحله / نوع','نوع','ثبت‌نشده','کد انبار','نام قطعه','پارت نامبر','سازنده','مقدار / مشخصات','لینک قلم','دسته‌بندی','پروژه هدف','سفارش تولید','کاربر','نیاز کل','موجودی','تعداد خرید','واحد','لینک خرید','توضیحات'];
   var rows=purSupRowsForExcel(grp.rows);
   var stamp=String(serverNowISO()||'').replace(/[:T]/g,'-').slice(0,16);
   var safeName=String(grp.key==='__none'?'بدون-فروشنده':grp.label).replace(/[\\/:*?"<>|]/g,'-').slice(0,40);
@@ -22073,7 +22096,7 @@ function purExportSupplierExcel(supKey){
 function purExportAllSuppliersExcel(){
   var buckets=purSupplierBuckets();
   if(!buckets.length){toast('مورد نیازمند خریدی وجود ندارد','warn');return;}
-  var head=['ردیف','مرحله / نوع','کد انبار','نام قطعه','مقدار / مشخصات','دسته‌بندی','پروژه هدف','سفارش تولید','کاربر','نیاز کل','موجودی','تعداد خرید','واحد','لینک خرید','توضیحات'];
+  var head=['ردیف','مرحله / نوع','نوع','ثبت‌نشده','کد انبار','نام قطعه','پارت نامبر','سازنده','مقدار / مشخصات','لینک قلم','دسته‌بندی','پروژه هدف','سفارش تولید','کاربر','نیاز کل','موجودی','تعداد خرید','واحد','لینک خرید','توضیحات'];
   var sheets=[{name:'خلاصه فروشندگان',title:'خلاصه فروشندگان',
     headers:['ردیف','فروشنده / تامین‌کننده','تعداد اقلام','مجموع تعداد خرید'],
     rows:buckets.map(function(b,i){return [i+1,b.label,b.rows.length,b.totalQty];})}];
@@ -22192,11 +22215,13 @@ function purSupMainHTML(active){
     var partLink=(it.partId&&it.stage!=='manual')
       ?('<a href="#" onclick="closeModal();purOpenPart(\''+esc(jsStr(it.partId))+'\');return false"><b>'+esc(it.name)+'</b></a>')
       :('<b>'+esc(it.name)+'</b>');
+    partLink+=unregBadgeHTML(it);
     if(it.value)partLink+='<div class="muted" style="font-size:11px">'+esc(it.value)+'</div>';
+    partLink+=itemMetaHTML(it);
     var prjOrd=it.orderList.length
       ?it.orderList.slice(0,2).map(function(o){return '<div>'+(o.hasPendingRsv?'⏳ ':'')+(o.orderCode?'<b>'+esc(o.orderCode)+'</b> — ':'')+esc(o.projectName||'بدون پروژه')+'</div>';}).join('')
       :esc(it.projectName||'بدون پروژه هدف');
-    var lnkHtml=lnk?'<a href="'+esc(lnk)+'" target="_blank" rel="noopener">🔗 لینک</a>':'<span class="muted">—</span>';
+    var lnkHtml=safeHttpLink(lnk)?'<a href="'+esc(safeHttpLink(lnk))+'" target="_blank" rel="noopener noreferrer">🔗 لینک</a>':'<span class="muted">—</span>';
     var cellMap={
       stage:purStageBadge(it),
       code:esc(it.code||'—'),
@@ -22341,7 +22366,7 @@ function purExportExcel(customItems){
     ['مجموع تعداد خرید/کسری',totalQty],
     ['فیلترهای فعال',activeFilters.length?activeFilters.join(' | '):'بدون فیلتر (همه)']
   ];
-  var head=['ردیف','تاریخ ثبت','وضعیت / مرحله','کد انبار','نام قطعه','مقدار / مشخصات','دسته‌بندی','پروژه هدف','سفارش‌های تولید','کاربر / درخواست‌کننده','تامین‌کننده / فروشگاه','نیاز کل','موجودی قابل دسترس','تعداد خرید / کسری','واحد','دریافتی','کد سفارش خرید','قیمت','لینک خرید','جایگزین','توضیحات'];
+  var head=['ردیف','تاریخ ثبت','وضعیت / مرحله','نوع','ثبت‌نشده','کد انبار','نام قطعه','پارت نامبر','سازنده','مقدار / مشخصات','لینک قلم','دسته‌بندی','پروژه هدف','سفارش‌های تولید','کاربر / درخواست‌کننده','تامین‌کننده / فروشگاه','نیاز کل','موجودی قابل دسترس','تعداد خرید / کسری','واحد','دریافتی','کد سفارش خرید','قیمت','لینک خرید','جایگزین','توضیحات'];
   var rows=items.map(function(it,idx){
     var ords=it.orderList.map(function(o){return (o.hasPendingRsv?'[رزرو معلق] ':'')+(o.orderCode||'')+(o.need?' ×'+o.need:'');}).filter(Boolean).join('؛ ');
     var users=it.userList.map(function(u){return u.label;}).join('، ');
@@ -22350,9 +22375,14 @@ function purExportExcel(customItems){
       idx+1,
       it.dateISO?isoToJalali(it.dateISO):'',
       stageNames[it.stage]||it.stage,
+      it.reason==='supply'?'تامین':(it.reason==='manual'?'ثبت‌نشده (BOM)':'کسری'),
+      it.isUnregistered?'بله':'خیر',
       it.code||'—',
       it.name||'',
+      it.itemMpn||'',
+      it.itemManufacturer||'',
       it.value||'',
+      it.itemLink||'',
       it.catPath||'بدون گروه',
       it.projectFullNames||it.projectName||'بدون پروژه هدف',
       ords||it.orderCode||'',
@@ -22397,7 +22427,7 @@ function renderPurchase(){
   var filtered=purFilteredItems();
   var nAdv=purActiveFilterCount();
 
-  var h='<div class="rpt-hero"><div class="info"><div class="t">🛒 مرکز یکپارچه مدیریت خرید</div><div class="s">درخواست‌های تامین، رزروهای معلق پروژه‌ها، کسری سفارش‌های تولید، اقلام ثبت‌نشده و پیگیری سفارشات خرید در یک نما.</div></div>'
+  var h='<div class="rpt-hero"><div class="info"><div class="t">🛒 مرکز یکپارچه مدیریت خرید</div><div class="s">درخواست‌های تامین، رزروهای معلق پروژه‌ها، کسری سفارش‌های تولید، اقلام ثبت‌نشده و سفارشات خرید در یک نما.</div></div>'
     +'<span class="cnt"><b id="purFilteredCount">'+faNum(filtered.length)+'</b><span class="w">مورد نمایشی</span></span>'
     +'<button type="button" class="primary" id="purVendorsHeroBtn" onclick="openVendorsPage()">🏪 تامین‌کنندگان / فروشندگان</button>'
     +'</div>';
@@ -22448,7 +22478,7 @@ function purOrderModal(row,po){
   var fields=[
     {key:'qty',req:true,label:'تعداد سفارش',type:'number',value:po?po.qtyOrdered:row.short,min:1},
     {key:'supplier',label:'تامین‌کننده / فروشنده',type:'text',value:initSup,sug:'source',placeholder:'نام فروشگاه (مثلاً دیجیکالا، LCSC…)'},
-    {key:'link',label:'لینک خرید',type:'text',value:po?po.link:'',placeholder:'https://…',dir:'ltr'},
+    {key:'link',label:'لینک خرید',type:'text',value:po?po.link:(row.itemLink||row.link||''),placeholder:'https://…',dir:'ltr'},
     {key:'price',req:true,label:'مبلغ کل خرید',type:'number',value:po?po.price:'',hint:'مبلغ کل این ردیف برای کل تعداد سفارش، نه قیمت هر عدد؛ قیمت واحد قطعه از تقسیم مبلغ کل بر تعداد به دست می‌آید.'},
     {key:'orderDate',req:true,label:'تاریخ و ساعت خرید (شمسی)',type:'jalalidatetime',value:po?po.orderDate:purNowLocal()},
     {key:'orderCode',req:true,label:'کد سفارش',type:'text',value:po?po.orderCode:purSuggestCode(),dir:'ltr'}
@@ -22602,12 +22632,96 @@ function purSubmitBatchOrder(){
   toast(faNum(res.body.count||items.length)+' سفارش در سبد «'+code+'» ثبت و به در حال تامین منتقل شد','ok');
 }
 var _PO_REC={id:null,mode:'full',rem:0,ord:0,prev:0};
+
+function purRecResolveHTML(po){
+  var palletOpts='<option value="">— انتخاب پالت —</option>'+(state.pallets||[]).slice().sort(faCmp).map(function(pl){
+    return '<option value="'+esc(pl.id)+'">'+esc(pl.name)+(pl.singlePart?' 🔒':'')+'</option>';
+  }).join('');
+  var catOpts='<option value="">— بدون گروه —</option>'+(state.tree||[]).map(function(n){
+    return '<option value="'+esc(n.id)+'">'+esc(pathOf(n.id)||n.name)+'</option>';
+  }).join('');
+  return '<div style="padding:10px 12px;border-radius:10px;border:1px dashed var(--amber);background:var(--panel2)">'
+    +'<b>📝 این قلم در انبار ثبت‌نشده است</b>'
+    +'<div class="muted" style="font-size:12px;margin:4px 0 8px">برای ثبت دریافت، آن را به یک قطعه موجود وصل کنید یا به‌عنوان قطعه جدید ثبت کنید. موجودی دریافتی فقط یک بار به قطعه اضافه می‌شود.</div>'
+    +(po.itemMpn||po.itemManufacturer||po.itemValue?'<div class="muted" style="font-size:12px;margin-bottom:8px">'+[po.itemMpn?('پارت نامبر: '+esc(po.itemMpn)):'',po.itemManufacturer?('سازنده: '+esc(po.itemManufacturer)):'',po.itemValue?('مشخصات: '+esc(po.itemValue)):''].filter(Boolean).join(' · ')+'</div>':'')
+    +(safeHttpLink(po.itemLink)?'<div style="font-size:12px;margin-bottom:8px">'+itemLinkHTML(po.itemLink,'لینک خرید قلم')+'</div>':'')
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">'
+    +'<button type="button" id="poRecModeRegister" class="primary" onclick="purRecSetResolveMode(\'register\')">ثبت قطعه جدید</button>'
+    +'<button type="button" id="poRecModeLink" onclick="purRecSetResolveMode(\'link\')">اتصال به قطعه موجود</button></div>'
+    +'<div id="poRecRegisterBox" class="myord-grid">'
+    +'<div><label>کد انبار <span class="req">*</span></label><input id="poRecStockCode" type="text" dir="ltr" value=""></div>'
+    +'<div><label>نام قطعه <span class="req">*</span></label><input id="poRecName" type="text" value="'+esc(po.partName||'')+'"></div>'
+    +'<div><label>پالت <span class="req">*</span></label><select id="poRecPallet">'+palletOpts+'</select></div>'
+    +'<div><label>گروه (اختیاری)</label><select id="poRecCategory">'+catOpts+'</select></div>'
+    +'<div><label>واحد</label><input id="poRecUnit" type="text" value="'+esc(po.unit||'عدد')+'"></div>'
+    +'<div><label>مشخصات / مقدار</label><input id="poRecValue" type="text" value="'+esc(po.itemValue||'')+'"></div>'
+    +'<div><label>پارت نامبر</label><input id="poRecMpn" type="text" dir="ltr" value="'+esc(po.itemMpn||'')+'"></div>'
+    +'<div><label>سازنده</label><input id="poRecManufacturer" type="text" value="'+esc(po.itemManufacturer||'')+'"></div>'
+    +'<div><label>لینک خرید</label><input id="poRecLink" type="text" dir="ltr" value="'+esc(po.itemLink||po.link||'')+'"></div>'
+    +'</div>'
+    +'<div id="poRecLinkBox" style="display:none">'
+    +'<label>جستجوی قطعه موجود (نام، کد انبار، پارت نامبر یا مقدار)</label>'
+    +'<input id="poRecLinkQ" type="text" autocomplete="off" placeholder="جستجو…" oninput="purRecLinkSearch(this.value)">'
+    +'<div id="poRecLinkHits" class="myord-hits"></div>'
+    +'<div id="poRecLinkSel" class="muted" style="font-size:12px;margin-top:6px"></div>'
+    +'</div></div>';
+}
+function purRecSetResolveMode(m){
+  _PO_REC.resolveMode=m;
+  var br=document.getElementById('poRecModeRegister'),bl=document.getElementById('poRecModeLink');
+  var xr=document.getElementById('poRecRegisterBox'),xl=document.getElementById('poRecLinkBox');
+  if(br)br.classList.toggle('primary',m==='register');
+  if(bl)bl.classList.toggle('primary',m==='link');
+  if(xr)xr.style.display=(m==='register')?'grid':'none';
+  if(xl)xl.style.display=(m==='link')?'block':'none';
+}
+function purRecLinkSearch(q){
+  var box=document.getElementById('poRecLinkHits');if(!box)return;
+  q=String(q||'').trim();
+  if(!q){box.innerHTML='';return;}
+  var parsed=parseSearchQuery(q),scored=[];
+  (state.parts||[]).forEach(function(p){
+    var sc=parsed.tokens.length?partScore(p,parsed):-1;
+    var mpn=partMpnOf(p);
+    if(mpn&&searchNorm(mpn).indexOf(searchNorm(q))>=0)sc=Math.max(sc,500);
+    if(sc>=0)scored.push([p,sc]);
+  });
+  scored.sort(function(a,b){return b[1]-a[1];});
+  var list=scored.slice(0,20).map(function(x){return x[0];});
+  box.innerHTML=list.length?list.map(function(p){
+    return myOrdPartLineHTML(p,'', '<button type="button" class="primary" onclick="purRecPickLink(\''+esc(jsStr(p.id))+'\')">انتخاب</button>','purRecPickLink');
+  }).join(''):'<div class="empty" style="padding:12px">قطعه‌ای پیدا نشد.</div>';
+  if(typeof partImgBindAll==='function')partImgBindAll(box);
+}
+function purRecPickLink(partId){
+  var p=prjPart(partId);if(!p)return;
+  _PO_REC.linkPartId=partId;
+  var sel=document.getElementById('poRecLinkSel');
+  if(sel)sel.innerHTML='قطعه انتخاب‌شده: <b>'+esc(p.name)+'</b> — کد انبار: <b>'+esc(p.stockCode||'—')+'</b> · موجودی: <b>'+faNum(p.qty||0)+'</b>';
+  _MODAL.dirty=true;
+}
+function purRecResolvePayload(po){
+  if(!po||!po.isUnregistered||po.partId)return null;
+  var g=function(id){var el=document.getElementById(id);return el?String(el.value||'').trim():'';};
+  if(_PO_REC.resolveMode==='link'){
+    if(!_PO_REC.linkPartId){toast('قطعه موجود برای اتصال را انتخاب کنید','err');return false;}
+    return {mode:'link',partId:_PO_REC.linkPartId};
+  }
+  if(!g('poRecStockCode')){toast('کد انبار قطعه جدید الزامی است','err');return false;}
+  if(!g('poRecName')){toast('نام قطعه جدید الزامی است','err');return false;}
+  if(!g('poRecPallet')){toast('پالت قطعه جدید را انتخاب کنید','err');return false;}
+  if(g('poRecLink')&&!safeHttpLink(g('poRecLink'))){toast('لینک خرید باید با http:// یا https:// شروع شود','err');return false;}
+  return {mode:'register',stockCode:g('poRecStockCode'),name:g('poRecName'),
+    palletId:g('poRecPallet'),locationId:g('poRecCategory'),unit:g('poRecUnit')||'عدد',
+    value:g('poRecValue'),mpn:g('poRecMpn'),manufacturer:g('poRecManufacturer'),
+    link:g('poRecLink')};
+}
 function purCompleteOrder(id){
   var po=purFindPO(id);if(!po)return;
   if(!ui.editMode||!editToken){toast('برای ثبت دریافت و تکمیل خرید باید در حالت ویرایش باشید','warn');return;}
   var ord=parseFloat(po.qtyOrdered)||0,prev=parseFloat(po.qtyReceived)||0;
   var rem=Math.max(0,ord-prev);
-  _PO_REC={id:po.id,mode:'full',rem:rem,ord:ord,prev:prev};
+  _PO_REC={id:po.id,mode:'full',rem:rem,ord:ord,prev:prev,resolveMode:'register',linkPartId:''};
   var pct=ord>0?Math.min(100,Math.round(prev/ord*100)):0;
   var defPartial=rem>1?Math.max(1,Math.floor(rem/2)):rem;
   var root=document.getElementById('modal-root');
@@ -22630,6 +22744,7 @@ function purCompleteOrder(id){
     +'<label class="edit-check"><input type="checkbox" id="poRecCloseChk" onchange="purRecSyncPreview()"><span><b>بستن نهایی سفارش با همین مقدار</b><small>اگر مابقی قرار نیست ارسال شود، با تیک زدن این گزینه سفارش کامل بسته می‌شود</small></span></label>'
     +'<div id="poRecPrevMsg" class="muted" style="font-size:12px"></div>'
     +'</div>'
+    +((po.isUnregistered&&!po.partId)?purRecResolveHTML(po):'')
     +(po.requester?'<div class="muted" style="font-size:12px">درخواست‌دهنده «<b>'+esc(po.requester)+'</b>» با تکمیل نهایی از رسیدن کالا باخبر می‌شود.</div>':'')
     +'</div><div class="modal-foot"><button type="button" class="primary" onclick="purSubmitComplete()">✔ ثبت دریافت</button><button type="button" onclick="modalOutsideClick()">انصراف</button></div></div></div>';
   purRecSyncPreview();
@@ -22657,7 +22772,12 @@ function purSubmitComplete(){
   var closeOrder=isPart&&!!((document.getElementById('poRecCloseChk')||{}).checked);
   var qty=isPart?parseFloat(bulkDigits((document.getElementById('poRecQtyIn')||{}).value||'')):_PO_REC.rem;
   if(isNaN(qty)||(!closeOrder&&qty<=0)||(closeOrder&&qty<0)){toast('تعداد دریافتی نامعتبر است','err');return;}
-  var res=apiJSON('POST','/api/purchase-orders/'+_PO_REC.id+'/complete',{opId:_opId(),receivedQty:qty,partial:isPart,closeOrder:closeOrder},purEditToken());
+  var _poNow=purFindPO(_PO_REC.id);
+  var _resolve=(qty>0)?purRecResolvePayload(_poNow):null;
+  if(_resolve===false)return;
+  var _body={opId:_opId(),receivedQty:qty,partial:isPart,closeOrder:closeOrder};
+  if(_resolve)_body.resolve=_resolve;
+  var res=apiJSON('POST','/api/purchase-orders/'+_PO_REC.id+'/complete',_body,purEditToken());
   if(res.status!==200){toast('ثبت دریافت ممکن نشد: '+((res.body&&res.body.detail)||('خطا '+res.status)),'err');return;}
   var fresh=load();if(fresh)applySnapshot(fresh);
   if(typeof VENDORS!=='undefined'){VENDORS.loaded=false;VENDORS.details={};}
@@ -23343,12 +23463,12 @@ function myReqRenderFloat(){
     text=changed.rows[0]._vanished?'تغییر وضعیت سفارش من'
       :('تغییر وضعیت سفارش من: '+myReqStageShortLabel(changed.rows[0]));
   }else{
-    text='پیگیری سفارشات ('+faNum(inFlight)+' فعال'+(supCount?(' · '+faNum(supCount)+' تایید سرپرست'):'')+')';
+    text='سفارشات من ('+faNum(inFlight)+' فعال'+(supCount?(' · '+faNum(supCount)+' تایید سرپرست'):'')+')';
   }
   var b=document.getElementById('myReqFloat');
   if(!b){
     b=document.createElement('button');b.id='myReqFloat';b.className='req-float my-req-float';b.type='button';
-    b.title='باز کردن صفحهٔ پیگیری سفارشات و تاییدیه‌ها';
+    b.title='باز کردن صفحهٔ سفارشات من و تاییدیه‌ها';
     b.innerHTML='<span class="rf-ico">📦</span><span class="rf-lbl">'+esc(text)+'</span><span class="rf-count">'+faNum(changedCount)+'</span>';
     b.onclick=function(){
       var ch=myReqFloatChanged();
@@ -23379,14 +23499,14 @@ function myReqStatus(r){
   return '<span class="st-badge st-wait">'+(r.kind==='supply'?(reqChainApproved(r)?'📬 تاییدشده · کارتابل انباردار / ادمین':'📬 کارتابل انباردار / ادمین'):'⏳ در انتظار کسر توسط انباردار')+'</span>';
 }
 function myReqTableHTML(){
-  if(!MYREQ.rows.length)return '<div class="req-empty"><div style="font-size:36px">📥</div><b>هنوز درخواستی ثبت نکرده‌ای</b><div>از صفحه‌ی هر قطعه می‌توانی درخواست کسر یا — برای قطعه‌های تمام‌شده — درخواست تامین ثبت کنی.</div></div>';
+  if(!MYREQ.rows.length)return '<div class="req-empty"><div style="font-size:36px">📥</div><b>هنوز درخواستی ثبت نکرده‌ای</b><div>از «سفارشات من» با کارت «➕ سفارش جدید» برای اقلام موجود یا ثبت‌نشده سفارش ثبت کن، یا از صفحه‌ی هر قطعه درخواست کسر یا تامین ثبت کن.</div></div>';
   var h='<table class="grid" data-col-list="myreq-table"><thead><tr><th data-col-key="created">تاریخ درخواست</th><th data-col-key="kind">نوع</th><th data-col-key="part">قطعه</th><th data-col-key="code">کد انبار</th><th class="num" data-col-key="qty">تعداد</th><th data-col-key="project">پروژه‌ی هدف</th><th data-col-key="note">یادداشت</th><th data-col-key="status">وضعیت</th><th class="num" data-col-key="act">عملیات</th></tr></thead><tbody>';
   MYREQ.rows.forEach(function(r){
     h+='<tr>'
       +'<td class="num" style="white-space:nowrap">'+fmtTime(r.createdAt)+'</td>'
-      +'<td>'+(r.kind==='supply'?'📦 تامین':'📥 کسر')+'</td>'
-      +'<td><b>'+esc(r.partName)+'</b></td>'
-      +'<td>'+esc(r.partCode||'—')+'</td>'
+      +'<td>'+(r.kind==='supply'?'📦 تامین':'📥 کسر')+unregBadgeHTML(r)+'</td>'
+      +'<td><b>'+esc(r.partName)+'</b>'+itemMetaHTML(r)+'</td>'
+      +'<td>'+esc(r.partCode||(r.isUnregistered?'ثبت‌نشده':'—'))+'</td>'
       +'<td class="num"><b>'+faNum(r.qty)+'</b> '+esc(r.unit||'')+'</td>'
       +'<td>'+esc(r.projectName||'—')+'</td>'
       +'<td>'+(r.note?esc(r.note):'<span style="color:var(--muted)">—</span>')+'</td>'
@@ -23455,19 +23575,39 @@ function myReqEdit(id){
   if(permCanEdit()&&(!ui.editMode||!editToken)){toast('برای ویرایش درخواست با حساب دارای دسترسی ویرایش، ابتدا وارد حالت ویرایش شوید','warn');return;}
   reqBeginSub('my');
   MYREQ.editing=true;
-  openModal('ویرایش درخواست '+(r.kind==='supply'?'تامین':'کسر')+' — '+r.partName,[
-    {key:'qty',label:'تعداد',type:'number',value:r.qty,min:1},
+  var _fields=[
+    {key:'qty',req:true,label:'تعداد',type:'number',value:r.qty,min:0},
     projectPickField('project','پروژه‌ی هدف',(r.projectId||''),{}),
     {key:'note',label:'یادداشت (اختیاری)',type:'textarea',value:(r.note||'')}
-  ],function(v){
-    var q=parseInt(v.qty,10);
-    if(!q||q<1){toast('تعداد باید حداقل 1 باشد','err');return;}
+  ];
+  if(r.isUnregistered&&!r.partId){
+    _fields=[
+      {key:'name',req:true,label:'نام / توضیح قلم ثبت‌نشده',type:'text',value:r.partName||''},
+      {key:'mpn',label:'پارت نامبر',type:'text',value:r.itemMpn||'',dir:'ltr'},
+      {key:'manufacturer',label:'سازنده',type:'text',value:r.itemManufacturer||''},
+      {key:'value',label:'مشخصات / مقدار',type:'text',value:r.itemValue||''},
+      {key:'unit',label:'واحد',type:'text',value:r.unit||'عدد'},
+      {key:'link',label:'لینک خرید',type:'text',value:r.itemLink||'',dir:'ltr',placeholder:'https://…'}
+    ].concat(_fields);
+  }
+  openModal('ویرایش درخواست '+(r.kind==='supply'?'تامین':'کسر')+' — '+r.partName,_fields,function(v){
+    var q=parseFloat(bulkDigits(String(v.qty==null?'':v.qty)));
+    if(!isFinite(q)||q<=0){toast('تعداد باید بیشتر از صفر باشد','err');return;}
     var p=(state.parts||[]).find(function(x){return x.id===r.partId;});
     /* Stage C: a supply request is for an out-of-stock part, so the
        deduction stock check must not apply to it. */
     if(p&&r.kind!=='supply'&&q>availableOf(p)){toast('تعداد بیشتر از موجودی قابل دسترس ('+faNum(availableOf(p))+') است','err');return;}
     var extra=ui.editMode&&editToken?{'X-Edit-Token':editToken}:undefined;
-    var res=apiJSON('PATCH','/api/stock-requests/'+id,{opId:_opId(),qty:q,projectId:(v.project||''),note:(v.note||'').trim()},extra);
+    var _body={opId:_opId(),qty:q,projectId:(v.project||''),note:(v.note||'').trim()};
+    if(r.isUnregistered&&!r.partId){
+      if(!String(v.name||'').trim()){toast('نام قلم ثبت‌نشده الزامی است','err');return;}
+      if(v.link&&!safeHttpLink(v.link)){toast('لینک خرید باید با http:// یا https:// شروع شود','err');return;}
+      _body.name=String(v.name).trim();_body.mpn=String(v.mpn||'').trim();
+      _body.manufacturer=String(v.manufacturer||'').trim();
+      _body.value=String(v.value||'').trim();_body.unit=String(v.unit||'عدد').trim()||'عدد';
+      _body.link=String(v.link||'').trim();
+    }
+    var res=apiJSON('PATCH','/api/stock-requests/'+id,_body,extra);
     if(res.status!==200){toast('ویرایش ممکن نشد: '+((res.body&&res.body.detail)||('خطا '+res.status)),'err');return;}
     MYREQ.editing=false;closeModal();myReqFetch();myReqFloatAck();
     if(MYREQ.isOpen)myReqRefreshContent();
@@ -23495,11 +23635,11 @@ function myReqExport(){
   if(!myReqFetch()){toast('دریافت درخواست‌ها ممکن نشد','err');return;}
   var stamp=String(serverNowISO()||'').replace(/[:T]/g,'-').slice(0,16);
   var title=[['گزارش درخواست‌های من',''],['تاریخ و ساعت خروجی',fmtTime(serverNowISO())],['تعداد درخواست‌ها',MYREQ.rows.length],['تهیه‌کننده',(API_AUTH&&API_AUTH.user)||'']];
-  var head=['ردیف','تاریخ درخواست','نوع درخواست','نام قطعه','کد انبار','تعداد','واحد','پروژه‌ی هدف','یادداشت','وضعیت درخواست','کد وضعیت','تأیید‌کننده / رد‌کننده','زمان تغییر وضعیت'];
+  var head=['ردیف','تاریخ درخواست','نوع درخواست','ثبت‌نشده','نام قطعه','کد انبار','پارت نامبر','سازنده','مشخصات / مقدار','لینک قلم','تعداد','واحد','پروژه‌ی هدف','یادداشت','وضعیت درخواست','کد وضعیت','تأیید‌کننده / رد‌کننده','زمان تغییر وضعیت'];
   var rows=MYREQ.rows.map(function(r,i){
     var who=reqDecisionActor(r);
     var ts=reqDecisionAt(r);
-    return [i+1,fmtTime(r.createdAt),(r.kind==='supply'?'تامین':'کسر'),r.partName,r.partCode||'',r.qty,r.unit||'',r.projectName||'',r.note||'',reqStatusText(r),r.status||'',who,ts?fmtTime(ts):''];
+    return [i+1,fmtTime(r.createdAt),(r.kind==='supply'?'تامین':'کسر'),r.isUnregistered?'بله':'خیر',r.partName,r.partCode||'',r.itemMpn||'',r.itemManufacturer||'',r.itemValue||'',r.itemLink||'',r.qty,r.unit||'',r.projectName||'',r.note||'',reqStatusText(r),r.status||'',who,ts?fmtTime(ts):''];
   });
   lmXlsx(title,head,rows,'درخواست-من-'+stamp+'.xlsx');
 }
@@ -23572,7 +23712,7 @@ function myReqCheck(){
       var vkey=id+'|closed';
       if(MYREQ._notified[vkey])return;
       MYREQ._notified[vkey]=1;
-      toast('✅ وضعیت یکی از درخواست‌های شما تغییر کرد — در پیگیری سفارشات ببینید','ok');
+      toast('✅ وضعیت یکی از درخواست‌های شما تغییر کرد — در سفارشات من ببینید','ok');
     });
   }
   if(typeof trackFetchApprovals==='function'){
@@ -23608,7 +23748,388 @@ function myReqStop(){
   if(MYREQ.timer){clearInterval(MYREQ.timer);MYREQ.timer=null;}
 }
 
-/* ================= پیگیری سفارشات کاربران و سرپرستان (#tab-track) ================= */
+/* ================= «سفارشات من» — سفارش جدید (v3.8.37) =================
+   Guided buying: search the warehouse catalog first (ranked, with an
+   eye preview); the explicit non-catalog path («در انبار نیست») shows
+   similar candidates in-row and never auto-substitutes — a strong
+   exact match must be resolved or explicitly acknowledged. */
+function safeHttpLink(u){var s=String(u||'').trim();return (s.indexOf('http://')===0||s.indexOf('https://')===0)?s:'';}
+function itemLinkHTML(u,label){var s=safeHttpLink(u);return s?('<a href="'+esc(s)+'" target="_blank" rel="noopener noreferrer">🔗 '+esc(label||'لینک خرید')+'</a>'):'';}
+function unregBadgeHTML(r){return (r&&r.isUnregistered&&!r.partId)?' <span class="pur-stage-pill st-man">📝 ثبت\u200cنشده</span>':((r&&r.isUnregistered)?' <span class="pur-stage-pill st-man">📝 ثبت\u200cنشده (وصل\u200cشده)</span>':'');}
+function itemMetaHTML(r){
+  if(!r)return '';
+  var bits=[];
+  if(r.itemMpn)bits.push('پارت نامبر: '+esc(r.itemMpn));
+  if(r.itemManufacturer)bits.push('سازنده: '+esc(r.itemManufacturer));
+  if(r.itemValue)bits.push('مشخصات: '+esc(r.itemValue));
+  var h=bits.length?('<div class="muted" style="font-size:11px">'+bits.join(' · ')+'</div>'):'';
+  var lk=itemLinkHTML(r.itemLink,'لینک خرید قلم');
+  if(lk)h+='<div style="font-size:11px">'+lk+'</div>';
+  return h;
+}
+function partMpnOf(p){
+  if(!p)return '';
+  if(p.partNumber)return String(p.partNumber);
+  if(p.mouser&&p.mouser.manufacturerPartNumber)return String(p.mouser.manufacturerPartNumber);
+  var attrs=p.attrs||{};
+  var aliases=['پارتنامبر','شمارهقطعه','شمارهسازنده','partnumber','mpn','manufacturerpartnumber'];
+  for(var k in attrs){if(aliases.indexOf(String(k).toLowerCase().replace(/[\s\u200c_-]+/g,''))>=0)return String(attrs[k]||'');}
+  return '';
+}
+function partManufacturerOf(p){
+  if(!p)return '';
+  if(p.mouser&&p.mouser.manufacturer)return String(p.mouser.manufacturer);
+  var attrs=p.attrs||{};
+  for(var k in attrs){var nk=String(k).toLowerCase().replace(/[\s\u200c_-]+/g,'');if(nk==='سازنده'||nk==='manufacturer'||nk==='brand')return String(attrs[k]||'');}
+  return '';
+}
+var MYORD={rows:[],busy:false,opId:'',previewUid:'',stockAckSig:''};
+function myOrdNewRow(mode){
+  return {uid:uid(),mode:mode||'existing',partId:'',q:'',qty:'1',projectId:'',note:'',
+    name:'',mpn:'',manufacturer:'',value:'',unit:'عدد',link:'',ack:false,similar:[],strong:false,dupWarn:''};
+}
+function myOrdRow(uidv){return MYORD.rows.find(function(r){return r.uid===uidv;})||null;}
+function myOrdTouch(){_MODAL.dirty=true;MYORD.opId='';MYORD.stockAckSig='';var b=document.getElementById('myOrdSubmit');if(b&&!MYORD.busy)b.textContent='ثبت سفارش';var w=document.getElementById('myOrdStockWarn');if(w)w.innerHTML='';}
+function openMyOrderPopup(){
+  if(!API_AUTH||API_AUTH.isAdmin){toast('سفارش جدید فقط برای کاربران سامانه است','err');return;}
+  if(permStockIO()){toast('ثبت سفارش جدید فقط برای کاربرانی است که دسترسی ورود و خروجی قطعه ندارند','warn');return;}
+  MYORD.rows=[myOrdNewRow('existing')];MYORD.busy=false;MYORD.opId='';MYORD.previewUid='';MYORD.stockAckSig='';
+  var root=document.getElementById('modal-root');
+  _MODAL.dirty=false;
+  root.innerHTML='<div class="overlay" onclick="if(event.target===this)modalOutsideClick()"><div class="modal modal-wide" style="width:860px;max-width:97vw">'
+    +'<div class="modal-head">➕ سفارش جدید</div>'
+    +'<div class="modal-body" style="gap:12px">'
+    +'<div class="muted" style="font-size:12.5px;line-height:1.9">اقلام موجود در انبار یا ثبت\u200cنشده را در یک سفارش ثبت کنید. اول در انبار جستجو کنید؛ اگر قطعه در انبار نیست، «در انبار نیست» را انتخاب کنید. سفارش پس از تایید سرپرست (در صورت وجود) به کارتابل انباردار می\u200cرود.</div>'
+    +'<div id="myOrdStockWarn"></div>'
+    +'<div id="myOrdRows" style="display:flex;flex-direction:column;gap:12px"></div>'
+    +'<div><button type="button" onclick="myOrdAddRow()">＋ افزودن قلم دیگر</button></div>'
+    +'</div><div class="modal-foot"><button type="button" class="primary" id="myOrdSubmit" onclick="myOrdSubmit()">ثبت سفارش</button><button type="button" onclick="modalOutsideClick()">انصراف</button></div></div></div>';
+  myOrdRenderRows();
+  document.addEventListener('keydown',myOrdEsc,true);
+  setTimeout(function(){var f=document.querySelector('#myOrdRows input');if(f)f.focus({preventScroll:true});},60);
+}
+function myOrdEsc(e){
+  if(e.key!=='Escape')return;
+  if(document.getElementById('myOrdPreviewWrap')){e.stopImmediatePropagation();e.preventDefault();myOrdClosePreview();return;}
+  if(!document.getElementById('myOrdRows')){document.removeEventListener('keydown',myOrdEsc,true);return;}
+  e.stopImmediatePropagation();e.preventDefault();
+  if(_MODAL.dirty)askDiscardModal();else{myOrdCleanup();closeModal();}
+}
+function myOrdCleanup(){document.removeEventListener('keydown',myOrdEsc,true);myOrdClosePreview();}
+function myOrdAddRow(){
+  if(MYORD.rows.length>=50){toast('در هر سفارش حداکثر 50 قلم مجاز است','err');return;}
+  MYORD.rows.push(myOrdNewRow('existing'));myOrdTouch();myOrdRenderRows();
+}
+function myOrdRemoveRow(uidv){
+  if(MYORD.rows.length<=1){toast('سفارش باید حداقل یک قلم داشته باشد','warn');return;}
+  MYORD.rows=MYORD.rows.filter(function(r){return r.uid!==uidv;});myOrdTouch();myOrdRenderRows();
+}
+function myOrdSetMode(uidv,mode){
+  var r=myOrdRow(uidv);if(!r)return;
+  r.mode=mode;r.dupWarn='';myOrdTouch();myOrdRenderRows();
+  if(mode==='unregistered')myOrdSimilar(uidv);
+}
+function myOrdProjectOptions(sel){
+  var h='<option value="">بدون پروژه هدف</option>';
+  (state.projects||[]).slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'fa',{numeric:true});}).forEach(function(pr){
+    h+='<option value="'+esc(pr.id)+'"'+(String(sel)===String(pr.id)?' selected':'')+'>'+esc(purProjectFullPath(pr.id,pr.name))+'</option>';
+  });
+  return h;
+}
+function myOrdOpenQty(partId){
+  var sum=0;
+  (MYREQ.rows||[]).forEach(function(r){
+    if(r.kind==='supply'&&String(r.partId)===String(partId)&&trackIsActiveStatus(r.status))sum+=parseFloat(r.qty)||0;
+  });
+  return sum;
+}
+function myOrdPartLineHTML(p,uidv,extraBtn,pickFn){
+  var open=myOrdOpenQty(p.id);
+  var mpn=partMpnOf(p);
+  return '<div class="myord-hit">'+partThumbHTML(p)
+    +'<div style="flex:1;min-width:0"><b>'+esc(p.name)+'</b>'+(p.value?' <span class="muted">'+esc(p.value)+'</span>':'')
+    +'<div class="muted" style="font-size:11.5px">کد انبار: <b>'+esc(p.stockCode||'—')+'</b>'+(mpn?' · پارت نامبر: <b>'+esc(mpn)+'</b>':'')
+    +' · موجودی: <b>'+faNum(p.qty||0)+'</b> · قابل دسترس: <b>'+faNum(availableOf(p))+'</b> '+esc(p.unit||'عدد')
+    +(open?' · درخواست باز من: <b>'+faNum(open)+'</b>':'')+'</div></div>'
+    +'<button type="button" title="پیش\u200cنمایش قطعه" aria-label="پیش\u200cنمایش قطعه" onclick="myOrdPreview(\''+esc(jsStr(uidv))+'\',\''+esc(jsStr(p.id))+'\',\''+esc(jsStr(pickFn||''))+'\')">👁</button>'
+    +extraBtn+'</div>';
+}
+function myOrdRenderRows(){
+  var host=document.getElementById('myOrdRows');if(!host)return;
+  host.innerHTML=MYORD.rows.map(function(r,idx){
+    var h='<div class="myord-row" data-myord-uid="'+esc(r.uid)+'">';
+    h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>قلم '+faNum(idx+1)+'</b>'
+      +'<button type="button" class="'+(r.mode==='existing'?'primary':'')+'" onclick="myOrdSetMode(\''+esc(jsStr(r.uid))+'\',\'existing\')">در انبار هست</button>'
+      +'<button type="button" class="'+(r.mode==='unregistered'?'primary':'')+'" onclick="myOrdSetMode(\''+esc(jsStr(r.uid))+'\',\'unregistered\')">در انبار نیست</button>'
+      +'<span style="margin-right:auto"></span>'
+      +(MYORD.rows.length>1?'<button type="button" class="danger" onclick="myOrdRemoveRow(\''+esc(jsStr(r.uid))+'\')">✕ حذف قلم</button>':'')
+      +'</div>';
+    if(r.dupWarn)h+='<div class="myord-warn">'+esc(r.dupWarn)+' <button type="button" onclick="myOrdMergeDup(\''+esc(jsStr(r.uid))+'\')">ادغام تعداد با قلم قبلی</button></div>';
+    if(r.mode==='existing'){
+      var p=r.partId?prjPart(r.partId):null;
+      if(p){
+        h+='<div class="myord-chip">'+partThumbHTML(p)+'<div style="flex:1;min-width:0"><b>'+esc(p.name)+'</b>'
+          +'<div class="muted" style="font-size:11.5px">کد انبار: <b>'+esc(p.stockCode||'—')+'</b>'+(partMpnOf(p)?' · پارت نامبر: <b>'+esc(partMpnOf(p))+'</b>':'')
+          +' · موجودی: <b>'+faNum(p.qty||0)+'</b> · قابل دسترس: <b>'+faNum(availableOf(p))+'</b> '+esc(p.unit||'عدد')+'</div></div>'
+          +'<button type="button" title="پیش\u200cنمایش قطعه" onclick="myOrdPreview(\''+esc(jsStr(r.uid))+'\',\''+esc(jsStr(p.id))+'\')">👁</button>'
+          +'<button type="button" onclick="myOrdClearPart(\''+esc(jsStr(r.uid))+'\')">تغییر قطعه</button></div>';
+        var qv=parseFloat(bulkDigits(r.qty))||0;
+        if(qv>0&&availableOf(p)>=qv)h+='<div class="myord-warn">⚠ موجودی قابل دسترس این قطعه ('+faNum(availableOf(p))+') برای تعداد درخواستی کافی است؛ با این حال می\u200cتوانید سفارش ثبت کنید.</div>';
+      }else{
+        h+='<div><label>جستجوی قطعه در انبار (نام، کد انبار، پارت نامبر یا مقدار)</label>'
+          +'<input type="text" value="'+esc(r.q)+'" placeholder="مثلاً ECA یا کد انبار…" autocomplete="off" oninput="myOrdSearchInput(\''+esc(jsStr(r.uid))+'\',this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();myOrdSearchInput(\''+esc(jsStr(r.uid))+'\',this.value);}">'
+          +'<div id="myOrdHits-'+esc(r.uid)+'" class="myord-hits"></div></div>';
+      }
+    }else{
+      h+='<div class="myord-grid">'
+        +'<div><label>نام / توضیح قلم <span class="req">*</span></label><input type="text" value="'+esc(r.name)+'" maxlength="200" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'name\',this.value)"></div>'
+        +'<div><label>پارت نامبر</label><input type="text" dir="ltr" value="'+esc(r.mpn)+'" maxlength="200" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'mpn\',this.value)"></div>'
+        +'<div><label>سازنده</label><input type="text" value="'+esc(r.manufacturer)+'" maxlength="200" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'manufacturer\',this.value)"></div>'
+        +'<div><label>مشخصات / مقدار</label><input type="text" value="'+esc(r.value)+'" maxlength="200" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'value\',this.value)"></div>'
+        +'<div><label>واحد</label><input type="text" value="'+esc(r.unit)+'" maxlength="50" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'unit\',this.value)"></div>'
+        +'<div><label>لینک خرید</label><input type="text" dir="ltr" placeholder="https://…" value="'+esc(r.link)+'" maxlength="2000" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'link\',this.value)"></div>'
+        +'</div>'
+        +'<div id="myOrdSimilar-'+esc(r.uid)+'"></div>';
+    }
+    h+='<div class="myord-grid">'
+      +'<div><label>تعداد <span class="req">*</span></label><input type="text" inputmode="decimal" value="'+esc(r.qty)+'" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'qty\',this.value)"></div>'
+      +'<div><label>پروژه هدف (اختیاری)</label><select onchange="myOrdField(\''+esc(jsStr(r.uid))+'\',\'projectId\',this.value)">'+myOrdProjectOptions(r.projectId)+'</select></div>'
+      +'<div style="grid-column:span 2"><label>یادداشت</label><input type="text" value="'+esc(r.note)+'" maxlength="1000" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'note\',this.value)"></div>'
+      +'</div></div>';
+    return h;
+  }).join('');
+  MYORD.rows.forEach(function(r){
+    if(r.mode==='existing'&&!r.partId&&r.q)myOrdRenderHits(r);
+    if(r.mode==='unregistered')myOrdRenderSimilar(r);
+  });
+  if(typeof partImgBindAll==='function')partImgBindAll(host);
+}
+function myOrdField(uidv,key,val){
+  var r=myOrdRow(uidv);if(!r)return;
+  r[key]=val;myOrdTouch();
+  if(key==='name'||key==='mpn'||key==='value'){r.ack=false;myOrdSimilar(uidv);}
+  if(key==='qty'&&r.mode==='existing'&&r.partId){
+    /* refresh the sufficient-stock warning without losing focus */
+    var warnEl=document.querySelector('[data-myord-uid="'+uidv+'"] .myord-warn');
+    var p=prjPart(r.partId),qv=parseFloat(bulkDigits(val))||0;
+    var need=p&&qv>0&&availableOf(p)>=qv;
+    if(need&&!warnEl)myOrdRenderRowsKeepFocus(uidv);
+    if(!need&&warnEl&&warnEl.textContent.indexOf('موجودی قابل دسترس')>=0)warnEl.remove();
+  }
+}
+function myOrdRenderRowsKeepFocus(uidv){
+  var active=document.activeElement;
+  var val=active?active.value:null;
+  myOrdRenderRows();
+  var el=document.querySelector('[data-myord-uid="'+uidv+'"] input[inputmode="decimal"]');
+  if(el){el.focus({preventScroll:true});if(val!=null){el.value=val;try{el.setSelectionRange(val.length,val.length);}catch(e){}}}
+}
+function myOrdSearchInput(uidv,q){
+  var r=myOrdRow(uidv);if(!r)return;
+  r.q=q;myOrdTouch();myOrdRenderHits(r);
+}
+function myOrdRenderHits(r){
+  var box=document.getElementById('myOrdHits-'+r.uid);if(!box)return;
+  var q=String(r.q||'').trim();
+  if(!q){box.innerHTML='<div class="muted" style="font-size:12px;padding:6px 2px">نام، کد انبار، پارت نامبر یا مقدار را بنویسید تا قطعه\u200cهای انبار نشان داده شوند.</div>';return;}
+  var parsed=parseSearchQuery(q);
+  var scored=[];
+  (state.parts||[]).forEach(function(p){
+    var s=parsed.tokens.length?partScore(p,parsed):-1;
+    var mpn=partMpnOf(p);
+    if(mpn&&searchNorm(mpn).indexOf(searchNorm(q))>=0)s=Math.max(s,500);
+    if(s>=0)scored.push([p,s]);
+  });
+  scored.sort(function(a,b){return b[1]-a[1];});
+  var list=scored.slice(0,30).map(function(x){return x[0];});
+  if(!list.length){box.innerHTML='<div class="empty" style="padding:14px">قطعه\u200cای با این جستجو در انبار پیدا نشد — اگر واقعاً در انبار نیست، «در انبار نیست» را انتخاب کنید.</div>';return;}
+  box.innerHTML=list.map(function(p){
+    return myOrdPartLineHTML(p,r.uid,'<button type="button" class="primary" onclick="myOrdSelectPart(\''+esc(jsStr(r.uid))+'\',\''+esc(jsStr(p.id))+'\')">انتخاب</button>');
+  }).join('');
+  if(typeof partImgBindAll==='function')partImgBindAll(box);
+}
+function myOrdSelectPart(uidv,partId){
+  var r=myOrdRow(uidv);if(!r)return;
+  var dup=MYORD.rows.find(function(x){return x.uid!==uidv&&x.mode==='existing'&&String(x.partId)===String(partId);});
+  if(dup){
+    r.dupPartId=partId;
+    r.dupWarn='⚠ این قطعه در قلم دیگری از همین سفارش انتخاب شده است.';
+    myOrdTouch();myOrdRenderRows();return;
+  }
+  r.mode='existing';r.partId=partId;r.dupWarn='';r.dupPartId='';
+  myOrdTouch();myOrdRenderRows();
+}
+function myOrdMergeDup(uidv){
+  var r=myOrdRow(uidv);if(!r)return;
+  var target=null;
+  if(r.mode==='existing'||r.dupPartId){
+    target=MYORD.rows.find(function(x){return x.uid!==uidv&&x.mode==='existing'&&String(x.partId)===String(r.dupPartId||r.partId);});
+  }else{
+    var key=myOrdUnregKey(r);
+    target=MYORD.rows.find(function(x){return x.uid!==uidv&&x.mode==='unregistered'&&myOrdUnregKey(x)===key&&key;});
+  }
+  if(!target){r.dupWarn='';myOrdRenderRows();return;}
+  target.qty=String((parseFloat(bulkDigits(target.qty))||0)+(parseFloat(bulkDigits(r.qty))||0));
+  MYORD.rows=MYORD.rows.filter(function(x){return x.uid!==uidv;});
+  if(!MYORD.rows.length)MYORD.rows=[myOrdNewRow('existing')];
+  myOrdTouch();myOrdRenderRows();
+  toast('تعداد دو قلم تکراری ادغام شد','ok');
+}
+function myOrdClearPart(uidv){
+  var r=myOrdRow(uidv);if(!r)return;
+  r.partId='';myOrdTouch();myOrdRenderRows();
+}
+function myOrdSkeleton(s){return searchNorm(s).replace(/[^a-z0-9؀-ۿ]/g,'');}
+function myOrdUnregKey(r){
+  var n=myOrdSkeleton(r.name),m=myOrdSkeleton(r.mpn);
+  return m?('mpn:'+m):(n?('name:'+n):'');
+}
+function myOrdSimilar(uidv){
+  var r=myOrdRow(uidv);if(!r||r.mode!=='unregistered')return;
+  var nameQ=searchNorm(r.name),mpnSkel=myOrdSkeleton(r.mpn),valQ=searchNorm(r.value);
+  var nameTokens=nameQ.split(/\s+/).filter(function(t){return t.length>=2;});
+  var out=[];
+  if(nameQ.length>=2||mpnSkel.length>=3){
+    (state.parts||[]).forEach(function(p){
+      var score=0,reason='',strong=false;
+      var pMpn=partMpnOf(p);
+      if(mpnSkel.length>=3&&pMpn&&myOrdSkeleton(pMpn)===mpnSkel){score+=1000;reason='پارت نامبر یکسان';strong=true;}
+      else if(mpnSkel.length>=3&&p.stockCode&&myOrdSkeleton(p.stockCode)===mpnSkel){score+=950;reason='کد انبار یکسان با پارت نامبر واردشده';strong=true;}
+      else if(mpnSkel.length>=4&&pMpn&&myOrdSkeleton(pMpn).indexOf(mpnSkel)>=0){score+=300;reason='پارت نامبر مشابه';}
+      var pName=searchNorm(p.name);
+      if(nameQ&&pName===nameQ){score+=600;if(!reason)reason='نام یکسان';strong=true;}
+      else if(nameTokens.length){
+        var hit=nameTokens.filter(function(t){return pName.indexOf(t)>=0;}).length;
+        if(hit){score+=hit*120;if(!reason)reason='نام مشابه';}
+        else{
+          var fuzzy=nameTokens.some(function(t){
+            return t.length>=4&&pName.split(/\s+/).some(function(w){return Math.abs(w.length-t.length)<=1&&searchLevenshtein(t,w,1)<=1;});
+          });
+          if(fuzzy){score+=90;if(!reason)reason='نام مشابه';}
+        }
+      }
+      if(valQ&&searchNorm(p.value)===valQ){score+=80;if(!reason)reason='مقدار / مشخصات یکسان';}
+      if(score>=90)out.push({part:p,score:score,reason:reason,strong:strong});
+    });
+  }
+  out.sort(function(a,b){return b.score-a.score;});
+  r.similar=out.slice(0,3);
+  r.strong=r.similar.some(function(x){return x.strong;});
+  myOrdRenderSimilar(r);
+}
+function myOrdRenderSimilar(r){
+  var box=document.getElementById('myOrdSimilar-'+r.uid);if(!box)return;
+  if(!r.similar||!r.similar.length){box.innerHTML='';return;}
+  var h='<div class="myord-similar"><b>⚠ قطعه\u200cهای مشابه در انبار پیدا شد — قبل از ثبت بررسی کنید:</b>';
+  r.similar.forEach(function(x){
+    h+='<div style="margin-top:6px"><span class="pur-stage-pill st-qsup">'+esc(x.reason)+'</span>'
+      +myOrdPartLineHTML(x.part,r.uid,'<button type="button" class="primary" onclick="myOrdSelectPart(\''+esc(jsStr(r.uid))+'\',\''+esc(jsStr(x.part.id))+'\')">همین است، انتخاب کن</button>')
+      +'</div>';
+  });
+  h+='<label class="checkline" style="margin-top:8px"><input type="checkbox" '+(r.ack?'checked':'')+' onchange="myOrdAck(\''+esc(jsStr(r.uid))+'\',this.checked)"><span>بررسی کردم، قطعه دیگری است'+(r.strong?' (برای ثبت با وجود تطابق دقیق، این تأیید لازم است)':'')+'</span></label></div>';
+  box.innerHTML=h;
+  if(typeof partImgBindAll==='function')partImgBindAll(box);
+}
+function myOrdAck(uidv,on){
+  var r=myOrdRow(uidv);if(!r)return;
+  r.ack=!!on;myOrdTouch();
+}
+function myOrdPreview(uidv,partId,pickFn){
+  var p=prjPart(partId);if(!p){toast('این قطعه در انبار موجود نیست','warn');return;}
+  MYORD.previewUid=uidv;MYORD.previewPick=pickFn||'';
+  myOrdClosePreview();
+  var wrap=document.createElement('div');
+  wrap.id='myOrdPreviewWrap';
+  wrap.style.cssText='position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:rgba(5,8,14,.5);';
+  var attrs=p.attrs||{};
+  var attrRows=Object.keys(attrs).map(function(k){return '<div class="myord-spec"><span>'+esc(k)+'</span><b>'+esc(attrs[k])+'</b></div>';}).join('');
+  var spec=function(k,v){return '<div class="myord-spec"><span>'+esc(k)+'</span><b>'+esc(v==null||v===''?'—':v)+'</b></div>';};
+  wrap.innerHTML='<div class="modal" style="width:560px;max-width:96vw;max-height:92vh;overflow:auto">'
+    +'<div class="modal-head">👁 پیش\u200cنمایش قطعه — '+esc(p.name)+'</div>'
+    +'<div class="modal-body" style="gap:12px">'
+    +'<div style="display:flex;gap:12px;align-items:flex-start">'+partThumbHTML(p)
+    +'<div><b style="font-size:16px">'+esc(p.name)+'</b><div class="muted">'+esc(p.value||'')+'</div></div></div>'
+    +'<div class="myord-specs">'
+    +spec('نام قطعه',p.name)+spec('کد انبار',p.stockCode)+spec('پارت نامبر',partMpnOf(p))
+    +spec('سازنده',partManufacturerOf(p))+spec('مقدار / مشخصات',p.value)
+    +spec('گروه',p.locationId?pathOf(p.locationId):'')+spec('پالت',(p.palletId&&palletName(p.palletId))||'')
+    +spec('موجودی فعلی',faNum(p.qty||0)+' '+(p.unit||'عدد'))
+    +spec('قابل دسترس',faNum(availableOf(p))+' '+(p.unit||'عدد'))
+    +attrRows+spec('یادداشت',p.note)
+    +'</div></div>'
+    +'<div class="modal-foot"><button type="button" class="primary" onclick="myOrdPreviewSelect(\''+esc(jsStr(partId))+'\')">انتخاب این قطعه</button><button type="button" onclick="myOrdClosePreview()">بستن</button></div></div>';
+  wrap.addEventListener('click',function(e){if(e.target===wrap)myOrdClosePreview();});
+  document.body.appendChild(wrap);
+  if(typeof partImgBindAll==='function')partImgBindAll(wrap);
+}
+function myOrdClosePreview(){
+  var w=document.getElementById('myOrdPreviewWrap');if(w)w.remove();
+}
+function myOrdPreviewSelect(partId){
+  var uidv=MYORD.previewUid,pick=MYORD.previewPick;
+  MYORD.previewPick='';
+  myOrdClosePreview();
+  if(pick&&typeof window[pick]==='function')window[pick](partId);
+  else if(uidv)myOrdSelectPart(uidv,partId);
+}
+function myOrdSubmit(){
+  if(MYORD.busy)return;
+  if(!MYORD.rows.length){toast('حداقل یک قلم به سفارش اضافه کنید','err');return;}
+  var items=[],stockWarn=[],seenUnreg={};
+  for(var i=0;i<MYORD.rows.length;i++){
+    var r=MYORD.rows[i],label='قلم '+faNum(i+1);
+    var qty=parseFloat(bulkDigits(String(r.qty==null?'':r.qty).trim()));
+    if(!isFinite(qty)||qty<=0||qty>1000000){toast(label+': تعداد باید بیشتر از صفر و حداکثر 1000000 باشد','err');return;}
+    if(r.mode==='existing'){
+      if(!r.partId){toast(label+': قطعه را از نتایج جستجو انتخاب کنید یا «در انبار نیست» را بزنید','err');return;}
+      var p=prjPart(r.partId);
+      if(!p){toast(label+': قطعه انتخاب\u200cشده دیگر در انبار نیست — آن را دوباره انتخاب کنید','err');r.partId='';myOrdRenderRows();return;}
+      if(availableOf(p)>=qty)stockWarn.push(p.name+' (قابل دسترس: '+faNum(availableOf(p))+')');
+      items.push({kind:'existing',partId:r.partId,qty:qty,projectId:r.projectId||'',note:(r.note||'').trim()});
+    }else{
+      if(!String(r.name||'').trim()){toast(label+': نام / توضیح قلم ثبت\u200cنشده الزامی است','err');return;}
+      if(r.link&&!safeHttpLink(r.link)){toast(label+': لینک خرید باید با http:// یا https:// شروع شود','err');return;}
+      if(r.strong&&!r.ack){toast(label+': قطعه مشابه با تطابق دقیق در انبار هست — آن را انتخاب کنید یا «بررسی کردم، قطعه دیگری است» را تأیید کنید','err');return;}
+      var key=myOrdUnregKey(r);
+      if(key&&seenUnreg[key]){
+        r.dupWarn='⚠ قلم ثبت\u200cنشده تکراری در همین سفارش (نام یا پارت نامبر یکسان).';
+        myOrdRenderRows();toast(label+': قلم ثبت\u200cنشده تکراری است — تعدادها را ادغام یا یکی را حذف کنید','err');return;
+      }
+      if(key)seenUnreg[key]=1;
+      items.push({kind:'unregistered',name:String(r.name).trim(),mpn:String(r.mpn||'').trim(),
+        manufacturer:String(r.manufacturer||'').trim(),value:String(r.value||'').trim(),
+        unit:String(r.unit||'عدد').trim()||'عدد',link:String(r.link||'').trim(),
+        similarAck:!!r.ack,qty:qty,projectId:r.projectId||'',note:(r.note||'').trim()});
+    }
+  }
+  var sig=JSON.stringify(items);
+  if(stockWarn.length&&MYORD.stockAckSig!==sig){
+    MYORD.stockAckSig=sig;
+    var w=document.getElementById('myOrdStockWarn');
+    if(w)w.innerHTML='<div class="myord-warn">⚠ موجودی قابل دسترس برای این اقلام کافی است: '+esc(stockWarn.join('، '))+' — اگر با وجود موجودی سفارش می\u200cدهید، دوباره «ثبت با وجود موجودی» را بزنید.</div>';
+    var b=document.getElementById('myOrdSubmit');if(b)b.textContent='ثبت با وجود موجودی';
+    return;
+  }
+  if(!MYORD.opId)MYORD.opId=_opId();
+  MYORD.busy=true;
+  var btn=document.getElementById('myOrdSubmit');
+  if(btn){btn.disabled=true;btn.textContent='در حال ثبت…';}
+  var res=apiJSON('POST','/api/my-orders',{opId:MYORD.opId,items:items});
+  MYORD.busy=false;
+  if(res.status!==200){
+    if(btn){btn.disabled=false;btn.textContent='ثبت سفارش';}
+    toast('ثبت سفارش ممکن نشد: '+((res.body&&res.body.detail)||('خطا '+res.status)),'err');return;
+  }
+  _MODAL.dirty=false;myOrdCleanup();closeModal();
+  if(typeof myReqFetch==='function')myReqFetch();
+  if(typeof trackFetchAll==='function')trackFetchAll();
+  TRACK.view='mine_active';ui.trackPage=1;
+  if(ui.view==='track')renderTrackOrders({fetch:false});
+  if(typeof myReqFloatAck==='function'){myReqFloatAck();myReqRenderFloat();}
+  toast('✅ سفارش جدید در «سفارشات من» ثبت شد ('+faNum((res.body&&res.body.count)||items.length)+' قلم)','ok');
+}
+
+/* ================= سفارشات من — کاربران و سرپرستان (#tab-track) ================= */
 var TRACK={
   view:'mine_active', /* 'mine_active' | 'mine_history' | 'approvals_pending' | 'approvals_history' */
   kindFilter:'all',   /* 'all' | 'supply' | 'deduct' */
@@ -23670,7 +24191,7 @@ function trackResetCols(){
   trackRefreshColsBar();
   trackRefreshBody();
   colsScrollRestore(t);
-  toast('ستون‌های پیگیری سفارشات به حالت پیش‌فرض برگشت','ok');
+  toast('ستون‌های سفارشات من به حالت پیش‌فرض برگشت','ok');
 }
 function trackFetchApprovals(notifyNew,includeHistory){
   if(!API_AUTH||API_AUTH.isAdmin)return false;
@@ -23854,7 +24375,7 @@ function trackFilteredRows(){
   var nq=advNorm(q);
   return rows.filter(function(r){
     var po=r.purchaseOrder||{};
-    var hay=[r.partName,r.partCode,r.projectName,r.requester,r.currentApprover,r.approvedBy,r.rejectedBy,r.completedBy,r.note,po.orderCode,reqStatusText(r)].join(' ');
+    var hay=[r.partName,r.partCode,r.projectName,r.requester,r.currentApprover,r.approvedBy,r.rejectedBy,r.completedBy,r.note,po.orderCode,reqStatusText(r),r.itemMpn,r.itemManufacturer,r.itemValue,r.itemLink,r.isUnregistered?'ثبت‌نشده':'',po.itemMpn,po.itemManufacturer].join(' ');
     return advNorm(hay).indexOf(nq)>=0;
   });
 }
@@ -23930,7 +24451,7 @@ function trackTableHTML(rows){
     if(TRACK.view==='approvals_pending')return '<div class="empty"><div class="big">✅</div>درخواستی در انتظار تایید شما نیست.</div>';
     if(TRACK.view==='approvals_history')return '<div class="empty"><div class="big">🕰️</div>هنوز تایید یا ردی به عنوان سرپرست ثبت نکرده‌اید.</div>';
     if(TRACK.view==='mine_history')return '<div class="empty"><div class="big">🕰️</div>هنوز درخواستی تکمیل یا بسته نشده است.</div>';
-    return '<div class="empty"><div class="big">📦</div>درخواست فعالی ندارید — از صفحهٔ هر قطعه می‌توانید درخواست کسر یا تامین ثبت کنید.</div>';
+    return '<div class="empty"><div class="big">📦</div>درخواست فعالی ندارید — با کارت «➕ سفارش جدید» برای اقلام موجود یا ثبت‌نشده سفارش ثبت کنید، یا از صفحهٔ هر قطعه درخواست کسر یا تامین ثبت کنید.</div>';
   }
   if(!rows.length){
     if(scopeEl)scopeEl.innerHTML='<b>0</b> مورد مطابق فیلتر';
@@ -23960,9 +24481,9 @@ function trackTableHTML(rows){
   h+='<div class="rpt-table"><table class="grid" data-col-list="track-v1" data-rownum-offset="'+(startIdx+1)+'">'+theadHTML+'<tbody>';
   pageRows.forEach(function(r){
     var dateHtml=r.createdAt?('<div class="num" style="white-space:nowrap">'+fmtTime(r.createdAt)+'</div>'):'<span class="muted">—</span>';
-    var kindHtml=(r.kind==='supply'?'📦 تامین قطعه':'📥 کسر از انبار');
+    var kindHtml=(r.kind==='supply'?'📦 تامین قطعه':'📥 کسر از انبار')+unregBadgeHTML(r);
     var partHtml=r.partId?('<a href="#" onclick="trackOpenPart(\''+esc(jsStr(r.partId))+'\');return false"><b>'+esc(r.partName)+'</b></a>'):('<b>'+esc(r.partName)+'</b>');
-    partHtml+='<div class="muted" style="font-size:11px">'+(r.partCode?esc(r.partCode):'')+'</div>';
+    partHtml+='<div class="muted" style="font-size:11px">'+(r.partCode?esc(r.partCode):(r.isUnregistered?'ثبت‌نشده در انبار':''))+'</div>'+itemMetaHTML(r);
     var po=r.purchaseOrder;
     var poHtml='—';
     if(po){
@@ -23971,7 +24492,7 @@ function trackTableHTML(rows){
         +(po.supplier?'<div class="muted" style="font-size:11px">'+esc(po.supplier)+'</div>':'')
         +(po.price!=null?'<div class="muted" style="font-size:11px">مبلغ: '+faNum(po.price)+'</div>':'')
         +(po.orderDate?'<div class="muted" style="font-size:11px">تاریخ خرید: '+isoToJalali(po.orderDate.slice(0,10))+'</div>':'')
-        +(po.link?'<div><a href="'+esc(po.link)+'" target="_blank" rel="noopener">🔗 لینک خرید</a></div>':'');
+        +(safeHttpLink(po.link)?'<div><a href="'+esc(safeHttpLink(po.link))+'" target="_blank" rel="noopener noreferrer">🔗 لینک خرید</a></div>':'');
     }else if(r.status==='rejected'&&r.rejectedBy){
       poHtml='<span style="color:var(--red)">رد توسط '+esc(r.rejectedBy)+'</span>'+(r.rejectedAt?'<div class="muted" style="font-size:11px">'+fmtTime(r.rejectedAt)+'</div>':'');
     }else if(r.approvedBy){
@@ -24025,20 +24546,20 @@ function trackManualRefresh(){
   myReqFloatAck();
   myReqRenderFloat();
   renderTrackOrders({fetch:false});
-  toast('اطلاعات پیگیری سفارشات به‌روزرسانی شد','ok');
+  toast('اطلاعات سفارشات من به‌روزرسانی شد','ok');
 }
 function trackExportExcel(){
   var rows=trackSortRows(trackFilteredRows());
   if(!rows.length){toast('موردی برای خروجی نیست','warn');return;}
   var stamp=String(serverNowISO()||'').replace(/[:T]/g,'-').slice(0,16);
-  var title=[['گزارش پیگیری سفارشات — '+(API_AUTH&&API_AUTH.user||''),''],['تاریخ خروجی',fmtTime(serverNowISO())],['تعداد اقلام',rows.length]];
-  var head=['ردیف','تاریخ ثبت','نوع','نام قطعه','کد انبار','تعداد','واحد','پروژه هدف','درخواست‌دهنده','وضعیت','سرپرست فعلی','سابقه تاییدها','کد سفارش خرید','مبلغ خرید','لینک خرید','یادداشت'];
+  var title=[['گزارش سفارشات من — '+(API_AUTH&&API_AUTH.user||''),''],['تاریخ خروجی',fmtTime(serverNowISO())],['تعداد اقلام',rows.length]];
+  var head=['ردیف','تاریخ ثبت','نوع','ثبت‌نشده','نام قطعه','کد انبار','پارت نامبر','سازنده','مشخصات / مقدار','لینک قلم','تعداد','واحد','پروژه هدف','درخواست‌دهنده','وضعیت','سرپرست فعلی','سابقه تاییدها','کد سفارش خرید','مبلغ خرید','لینک خرید','یادداشت'];
   var out=rows.map(function(r,i){
     var po=r.purchaseOrder||{};
     var histTxt=(r.approvalHistory||[]).map(function(x){return x.approver+' ('+(x.action==='approved'?'تایید':'رد')+(x.note?' — '+x.note:'')+')';}).join('؛ ');
-    return [i+1,fmtTime(r.createdAt),(r.kind==='supply'?'تامین':'کسر'),r.partName,r.partCode||'',r.qty,r.unit||'',r.projectName||'',r.requester,reqStatusText(r),r.currentApprover||'',histTxt,po.orderCode||'',po.price!=null?po.price:'',po.link||'',r.note||''];
+    return [i+1,fmtTime(r.createdAt),(r.kind==='supply'?'تامین':'کسر'),r.isUnregistered?'بله':'خیر',r.partName,r.partCode||'',r.itemMpn||po.itemMpn||'',r.itemManufacturer||po.itemManufacturer||'',r.itemValue||po.itemValue||'',r.itemLink||po.itemLink||'',r.qty,r.unit||'',r.projectName||'',r.requester,reqStatusText(r),r.currentApprover||'',histTxt,po.orderCode||'',po.price!=null?po.price:'',po.link||'',r.note||''];
   });
-  lmXlsx(title,head,out,'پیگیری-سفارشات-'+TRACK.view+'-'+stamp+'.xlsx');
+  lmXlsx(title,head,out,'سفارشات-من-'+TRACK.view+'-'+stamp+'.xlsx');
 }
 function renderTrackOrders(opts){
   if(!API_AUTH||API_AUTH.isAdmin)return;
@@ -24058,14 +24579,15 @@ function renderTrackOrders(opts){
   var showSupervisorCards=(supPend.length>0||supHist.length>0);
   if(!showSupervisorCards&&(TRACK.view==='approvals_pending'||TRACK.view==='approvals_history'))TRACK.view='mine_active';
   var filtered=trackFilteredRows();
-  var h='<div class="rpt-hero"><div class="info"><div class="t">📦 مرکز پیگیری سفارشات و درخواست‌ها</div><div class="s">مشاهده لحظه‌ای وضعیت درخواست‌های کسر و سفارشات تامین خودتان'+(API_AUTH.approver?(' (سرپرست تاییدکننده: '+esc(API_AUTH.approver)+')'):'')+(supPend.length?' + کارتابل تایید سرپرستی شما':'')+'.</div></div>'
+  var h='<div class="rpt-hero"><div class="info"><div class="t">📦 سفارشات من</div><div class="s">ثبت سفارش جدید برای اقلام موجود و ثبت‌نشده، و مشاهده لحظه‌ای وضعیت درخواست‌های کسر و سفارشات تامین خودتان'+(API_AUTH.approver?(' (سرپرست تاییدکننده: '+esc(API_AUTH.approver)+')'):'')+(supPend.length?' + کارتابل تایید سرپرستی شما':'')+'.</div></div>'
     +'<span class="cnt"><b id="trackFilteredCount">'+faNum(filtered.length)+'</b><span class="w">مورد نمایشی</span></span></div>';
   if(invNotifPerm()==='default'){
     h+='<div class="tr-notif-bar"><span>🔔 برای دریافت هشدار تغییر وضعیت سفارش‌ها حتی هنگام کار با سایر برنامه‌ها، اعلان مرورگر کروم را فعال کنید.</span><button type="button" class="primary" onclick="invRequestDesktopNotif()">🔔 فعال‌سازی اعلان دسکتاپ</button></div>';
   }
-  h+='<div class="pur-kpis" style="'+(showSupervisorCards?'grid-template-columns:repeat(4,minmax(0,1fr));':'grid-template-columns:repeat(2,minmax(0,1fr));')+'">'
+  h+='<div class="pur-kpis" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">'
     +'<div class="pur-kpi'+(TRACK.view==='mine_active'?' on':'')+'" onclick="TRACK.view=\'mine_active\';ui.trackPage=1;renderTrackOrders({fetch:false})"><div class="pur-kpi-ico">🚀</div><div class="pur-kpi-txt"><div class="pur-kpi-lbl">درخواست‌های فعال من</div><div class="pur-kpi-val" id="trKpiActive" style="color:var(--accent)">'+faNum(mineActive.length)+'</div><div class="pur-kpi-sub">در حال پیگیری / انتظار تایید</div></div></div>'
     +'<div class="pur-kpi'+(TRACK.view==='mine_history'?' on':'')+'" onclick="TRACK.view=\'mine_history\';ui.trackPage=1;renderTrackOrders({fetch:false})"><div class="pur-kpi-ico">🕰️</div><div class="pur-kpi-txt"><div class="pur-kpi-lbl">تاریخچه درخواست‌های من</div><div class="pur-kpi-val" id="trKpiHist" style="color:var(--green)">'+faNum(Math.max(mineHist.length,MYREQ.pastTotal||0))+'</div><div class="pur-kpi-sub">تکمیل، تحویل، رد یا لغوشده</div></div></div>'
+    +'<button type="button" class="pur-kpi pur-kpi-new" onclick="openMyOrderPopup()"><div class="pur-kpi-ico">➕</div><div class="pur-kpi-txt"><div class="pur-kpi-lbl">سفارش جدید</div><div class="pur-kpi-val" style="color:var(--accent)">➕ سفارش جدید</div><div class="pur-kpi-sub">اقلام موجود یا ثبت‌نشده در انبار</div></div></button>'
     +(showSupervisorCards
       ?('<div class="pur-kpi'+(TRACK.view==='approvals_pending'?' on':'')+'" onclick="TRACK.view=\'approvals_pending\';ui.trackPage=1;renderTrackOrders({fetch:false})"><div class="pur-kpi-ico">🛡️</div><div class="pur-kpi-txt"><div class="pur-kpi-lbl">در انتظار تایید من (سرپرست)</div><div class="pur-kpi-val" id="trKpiSup" style="color:'+(supPend.length?'var(--red)':'var(--muted)')+'">'+faNum(supPend.length)+'</div><div class="pur-kpi-sub">نیازمند بررسی و ارجاع شما</div></div></div>'
         +'<div class="pur-kpi'+(TRACK.view==='approvals_history'?' on':'')+'" onclick="TRACK.view=\'approvals_history\';ui.trackPage=1;renderTrackOrders({fetch:false})"><div class="pur-kpi-ico">📑</div><div class="pur-kpi-txt"><div class="pur-kpi-lbl">سوابق سرپرستی من</div><div class="pur-kpi-val" style="color:var(--violet)">'+faNum(supHist.length)+'</div><div class="pur-kpi-sub">درخواست‌های تایید یا ردشده</div></div></div>')
