@@ -786,6 +786,26 @@ class StockRequest(Base):
     item_link = Column(String, nullable=False, default="", server_default="")
     similar_ack = Column(String, nullable=False, default="", server_default="")
     order_source = Column(String, nullable=False, default="", server_default="")
+    # v3.8.39 supplier suggestion + admin review audit (per order item).
+    # suggested_* is what the requester typed (registered vendor id when
+    # picked from the registry, free-text name otherwise); chosen_* is
+    # what the admin confirmed at the add-to-purchase review step, with
+    # its source: user | auto_last | alternative | manual.
+    suggested_supplier = Column(String, nullable=False, default="",
+                                server_default="")
+    suggested_vendor_id = Column(Integer, nullable=True)
+    suggested_link = Column(String, nullable=False, default="",
+                            server_default="")
+    chosen_supplier = Column(String, nullable=False, default="",
+                             server_default="")
+    chosen_vendor_id = Column(Integer, nullable=True)
+    chosen_link = Column(String, nullable=False, default="",
+                         server_default="")
+    chosen_source = Column(String, nullable=False, default="",
+                           server_default="")
+    chosen_by = Column(String, nullable=False, default="",
+                       server_default="")
+    chosen_at = Column(DateTime, nullable=True)
 
 
 class PurchaseOrder(Base):
@@ -862,8 +882,28 @@ class PurchaseOrder(Base):
                                server_default="")
     item_value = Column(String, nullable=False, default="", server_default="")
     item_link = Column(String, nullable=False, default="", server_default="")
-    similar_ack = Column(String, nullable=False, default="", server_default="")
-    order_source = Column(String, nullable=False, default="", server_default="")
+    similar_ack = Column(String, nullable=False, default="",
+                         server_default="")
+    order_source = Column(String, nullable=False, default="",
+                          server_default="")
+    # v3.8.39: copied from the supply row at PO creation (see
+    # StockRequest); if the admin orders from a different supplier/link
+    # than the reviewed choice, chosen_* is re-stamped manual/by them.
+    suggested_supplier = Column(String, nullable=False, default="",
+                                server_default="")
+    suggested_vendor_id = Column(Integer, nullable=True)
+    suggested_link = Column(String, nullable=False, default="",
+                            server_default="")
+    chosen_supplier = Column(String, nullable=False, default="",
+                             server_default="")
+    chosen_vendor_id = Column(Integer, nullable=True)
+    chosen_link = Column(String, nullable=False, default="",
+                         server_default="")
+    chosen_source = Column(String, nullable=False, default="",
+                           server_default="")
+    chosen_by = Column(String, nullable=False, default="",
+                       server_default="")
+    chosen_at = Column(DateTime, nullable=True)
     __table_args__ = (
         Index("ix_po_status_created", "status", "created_at", "id"),
         Index("ix_po_vendor_status", "vendor_id", "status"),
@@ -1197,6 +1237,25 @@ def migrate_database():
                 connection.exec_driver_sql(
                     "ALTER TABLE purchase_orders ADD COLUMN %s %s"
                     % (_name, _ddl))
+        # v3.8.39 supplier suggestion / chosen-supplier audit columns.
+        _supplier_cols = (
+            ("suggested_supplier", "VARCHAR NOT NULL DEFAULT ''"),
+            ("suggested_vendor_id", "INTEGER"),
+            ("suggested_link", "VARCHAR NOT NULL DEFAULT ''"),
+            ("chosen_supplier", "VARCHAR NOT NULL DEFAULT ''"),
+            ("chosen_vendor_id", "INTEGER"),
+            ("chosen_link", "VARCHAR NOT NULL DEFAULT ''"),
+            ("chosen_source", "VARCHAR NOT NULL DEFAULT ''"),
+            ("chosen_by", "VARCHAR NOT NULL DEFAULT ''"),
+            ("chosen_at", "DATETIME"))
+        for _tbl in ("stock_requests", "purchase_orders"):
+            _cols_now = {row[1] for row in connection.exec_driver_sql(
+                "PRAGMA table_info(%s)" % _tbl)}
+            for _name, _ddl in _supplier_cols:
+                if _name not in _cols_now:
+                    connection.exec_driver_sql(
+                        "ALTER TABLE %s ADD COLUMN %s %s"
+                        % (_tbl, _name, _ddl))
         # Granular per-user permissions: add columns on existing DBs and backfill
         # legacy non-admin editors (can_edit=1) once so existing accounts keep access.
         user_cols = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(users)")}
@@ -5629,7 +5688,16 @@ def _stock_request_row(r, payload=None, po_map=None, stock_map=None):
             "itemValue": getattr(r, "item_value", "") or "",
             "itemLink": getattr(r, "item_link", "") or "",
             "similarAck": getattr(r, "similar_ack", "") or "",
-            "orderSource": getattr(r, "order_source", "") or ""}
+            "orderSource": getattr(r, "order_source", "") or "",
+            "suggestedSupplier": getattr(r, "suggested_supplier", "") or "",
+            "suggestedVendorId": getattr(r, "suggested_vendor_id", None),
+            "suggestedLink": getattr(r, "suggested_link", "") or "",
+            "chosenSupplier": getattr(r, "chosen_supplier", "") or "",
+            "chosenVendorId": getattr(r, "chosen_vendor_id", None),
+            "chosenLink": getattr(r, "chosen_link", "") or "",
+            "chosenSource": getattr(r, "chosen_source", "") or "",
+            "chosenBy": getattr(r, "chosen_by", "") or "",
+            "chosenAt": stamp(getattr(r, "chosen_at", None))}
 
 
 def _is_reviewer(user):
@@ -5862,12 +5930,17 @@ x_edit_token: Optional[str] = Header(None)):
         db, getattr(requester_row, "approver", None) if requester_row else "",
         user.username)
     init_status = "awaiting_approval" if first_app else "pending"
+    _sug_sup, _sug_vid, _sug_link = _parse_supplier_suggestion(
+        db, payload or {})
     row = StockRequest(part_id=part_id, part_code=str(part.get("stockCode") or ""),
                        part_name=str(part.get("name") or ""), unit=str(part.get("unit") or ""),
                        qty=qty, project_id=project_id, project_name=project_name,
                        note=note, requester=user.username, created_at=server_now(),
                        status=init_status, kind="supply",
-                       current_approver=(first_app or None), approval_history="[]")
+                       current_approver=(first_app or None), approval_history="[]",
+                       suggested_supplier=_sug_sup,
+                       suggested_vendor_id=_sug_vid,
+                       suggested_link=_sug_link)
     db.add(row)
     db.flush()
     _insert_warehouse_logs(db, [_warehouse_event(
@@ -5917,6 +5990,301 @@ def _clean_item_link(value):
             status_code=400,
             detail="لینک خرید باید با http:// یا https:// شروع شود")
     return link
+
+
+# ==== v3.8.39 — supplier suggestion + admin review ====
+# Per order item the requester may suggest a supplier (picked from the
+# vendors registry or free text) and a purchase link. When the admin
+# moves a supply request to the purchase list they first review a
+# proposal: the requester's suggestion when present, otherwise the
+# last recorded supplier/link for that part (purchase orders first,
+# then stock-in events, then the part's own source). Alternatives are
+# the other distinct supplier/link pairs from that same history,
+# newest first with a deterministic tie-break (date, then id).
+SUPPLIER_SOURCE_LABELS = {
+    "user": "پیشنهاد کاربر",
+    "auto_last": "آخرین خرید قبلی (خودکار)",
+    "alternative": "خرید قبلی دیگر (انتخاب ادمین)",
+    "manual": "ورود دستی ادمین",
+}
+
+
+def _valid_http_link(link):
+    link = str(link or "").strip()
+    return bool(link) and len(link) <= 2000 and (
+        link.startswith("http://") or link.startswith("https://"))
+
+
+def _resolve_suggested_vendor(db, name, vendor_id):
+    """Validate a suggested/chosen supplier against the registry.
+
+    A picked vendor id must still exist (deleted -> Persian 400 so the
+    user re-picks); a free-text name that matches a registered vendor
+    (spaceless norm key, like everywhere else) snaps to that vendor.
+    Returns (display_name, vendor_id_or_None)."""
+    disp = _clean_vendor_display(name)[:200]
+    if vendor_id not in (None, ""):
+        try:
+            vid = int(vendor_id)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400,
+                                detail="فروشنده انتخاب‌شده معتبر نیست")
+        vendor = db.query(Vendor).filter(Vendor.id == vid).first()
+        if not vendor:
+            raise HTTPException(
+                status_code=400,
+                detail="فروشنده انتخاب‌شده دیگر در فهرست فروشندگان نیست — آن را دوباره انتخاب کنید یا نام را دستی بنویسید")
+        return vendor.name, vendor.id
+    if disp:
+        nk = _norm_vendor_key(disp)
+        if nk:
+            vendor = db.query(Vendor).filter(
+                Vendor.norm_key == nk).first()
+            if vendor:
+                return vendor.name, vendor.id
+    return disp, None
+
+
+def _parse_supplier_suggestion(db, item):
+    """(supplier, vendor_id, link) from one order item payload."""
+    supplier, vendor_id = _resolve_suggested_vendor(
+        db,
+        item.get("supplier") or item.get("suggestedSupplier")
+        or item.get("vendor") or "",
+        item.get("vendorId") if item.get("vendorId") is not None
+        else item.get("suggestedVendorId"))
+    link = _clean_item_link(
+        item.get("suggestedLink") or item.get("supplierLink") or "")
+    return supplier, vendor_id, link
+
+
+def _history_option(db, supplier, vendor_id, link, date, price=None,
+                    order_code="", qty=None, status="", kind="po",
+                    ref_id=None):
+    """One past-purchase supplier/link option for the review card."""
+    disp = _clean_vendor_display(supplier)[:200]
+    raw_link = str(link or "").strip()
+    vendor = None
+    vendor_deleted = False
+    if vendor_id:
+        vendor = db.query(Vendor).filter(Vendor.id == vendor_id).first()
+        if vendor:
+            disp = vendor.name
+        else:
+            # The registry row is gone (deleted, or merged before
+            # v3.8.39 rewrote references): keep the name snapshot and
+            # flag it so the admin sees it is no longer registered.
+            vendor_deleted = True
+    if vendor is None and disp and not vendor_deleted:
+        nk = _norm_vendor_key(disp)
+        if nk:
+            vendor = db.query(Vendor).filter(
+                Vendor.norm_key == nk).first()
+            if vendor:
+                disp = vendor.name
+    return {
+        "supplier": disp,
+        "vendorId": vendor.id if vendor else None,
+        "vendorExists": bool(vendor),
+        "vendorDeleted": vendor_deleted,
+        "link": raw_link if _valid_http_link(raw_link) else "",
+        "rawLink": raw_link,
+        "linkValid": _valid_http_link(raw_link) if raw_link else True,
+        "date": str(date or "")[:16],
+        "price": price,
+        "orderCode": order_code or "",
+        "qty": qty,
+        "status": status or "",
+        "kind": kind,
+        "refId": ref_id,
+    }
+
+
+def _part_supplier_history(db, part_id, data=None):
+    """Distinct past supplier/link options for a part, newest first.
+
+    Sources: purchase orders (completed or still ordered; canceled and
+    closed-short-zero never bought anything), stock-in warehouse
+    events carrying a source/purchase link, and finally the part's own
+    recorded source as a dateless fallback. Ordering is deterministic:
+    purchase date desc, then record id desc — so two purchases on the
+    same day always propose the later-recorded one."""
+    if not part_id:
+        return []
+    options = []
+    pos = (db.query(PurchaseOrder)
+           .filter(PurchaseOrder.part_id == str(part_id),
+                   PurchaseOrder.status.in_(("completed", "ordered")))
+           .order_by(PurchaseOrder.id.desc()).limit(500).all())
+    for po in pos:
+        if getattr(po, "closed_short_zero", False):
+            continue
+        if not (str(po.supplier or "").strip()
+                or str(po.link or "").strip()):
+            continue
+        date = (po.order_date or ""
+                or (po.ordered_at.isoformat() if po.ordered_at else "")
+                or (po.created_at.isoformat() if po.created_at else ""))
+        options.append(_history_option(
+            db, po.supplier, po.vendor_id, po.link, date,
+            price=po.price, order_code=po.order_code,
+            qty=po.qty_ordered, status=po.status, kind="po",
+            ref_id=po.id))
+    try:
+        logs = (db.query(WarehouseLog)
+                .filter(WarehouseLog.part_id == str(part_id),
+                        WarehouseLog.action == "in")
+                .order_by(WarehouseLog.ts.desc(), WarehouseLog.id.desc())
+                .limit(200).all())
+    except Exception:
+        logs = []
+    for log in logs:
+        try:
+            payload = json.loads(log.payload or "{}")
+        except (TypeError, ValueError):
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        supplier = payload.get("supplier") or payload.get("source") or ""
+        link = payload.get("purchaseLink") or ""
+        if not (str(supplier).strip() or str(link).strip()):
+            continue
+        # A purchase receive also writes an "in" event for the same
+        # order; its PO option above already covers it.
+        if payload.get("purchaseOrderCode") and any(
+                o["orderCode"] == payload.get("purchaseOrderCode")
+                for o in options):
+            continue
+        options.append(_history_option(
+            db, supplier, None, link,
+            payload.get("buyDate") or log.ts or "",
+            price=payload.get("price"),
+            order_code=payload.get("purchaseOrderCode") or "",
+            qty=log.qty, status="stock_in", kind="stock_in",
+            ref_id=log.id))
+    options.sort(key=lambda o: (o["date"] or "", o["refId"] or 0),
+                 reverse=True)
+    seen = set()
+    distinct = []
+    for opt in options:
+        key = (_norm_vendor_key(opt["supplier"]),
+               opt["rawLink"].strip().lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        distinct.append(opt)
+    if not distinct and data:
+        part = next((x for x in data.get("parts", [])
+                     if isinstance(x, dict)
+                     and str(x.get("id")) == str(part_id)), None)
+        if part and str(part.get("source") or "").strip():
+            distinct.append(_history_option(
+                db, part.get("source"), None, "",
+                part.get("buyDate") or "", status="part_source",
+                kind="part_source", ref_id=None))
+    return distinct
+
+
+def _supplier_proposal(db, row, data=None):
+    """What the admin reviews before the row enters the purchase list.
+
+    The requester's own suggestion wins; otherwise the newest history
+    option is proposed automatically. Alternatives are the remaining
+    distinct history options (all of them when the proposal came from
+    the user). Unregistered items have no part history, so only their
+    own suggestion/manual entry applies."""
+    history = []
+    if row.part_id and not getattr(row, "is_unregistered", 0):
+        history = _part_supplier_history(db, row.part_id, data)
+    suggested = str(getattr(row, "suggested_supplier", "") or "").strip()
+    suggested_link = str(
+        getattr(row, "suggested_link", "") or "").strip() or str(
+        getattr(row, "item_link", "") or "").strip()
+    if suggested or suggested_link:
+        proposal = _history_option(
+            db, suggested, getattr(row, "suggested_vendor_id", None),
+            suggested_link, "", status="user", kind="user")
+        proposal["source"] = "user"
+        alternatives = history
+    elif history:
+        proposal = dict(history[0])
+        proposal["source"] = "auto_last"
+        alternatives = history[1:]
+    else:
+        proposal = _history_option(db, "", None, "", "",
+                                   status="none", kind="none")
+        proposal["source"] = ""
+        alternatives = []
+    return {"proposal": proposal, "alternatives": alternatives,
+            "historyCount": len(history)}
+
+
+def _validate_supplier_choice(db, row, choice, data=None):
+    """Clean an admin-confirmed supplier choice, verifying its source.
+
+    The claimed source is only honoured when the values really match
+    the user suggestion / auto proposal / a history alternative;
+    anything else is recorded as manual, so the audit trail cannot be
+    dressed up. Returns the chosen_* field dict."""
+    if not isinstance(choice, dict):
+        choice = {}
+    supplier, vendor_id = _resolve_suggested_vendor(
+        db, choice.get("supplier") or "", choice.get("vendorId"))
+    link = _clean_item_link(choice.get("link") or "")
+    claimed = str(choice.get("source") or "").strip()
+    source = "manual" if (supplier or link) else ""
+    if claimed in ("user", "auto_last", "alternative") and (supplier or link):
+        info = _supplier_proposal(db, row, data)
+        candidates = []
+        if claimed == "user" and info["proposal"]["source"] == "user":
+            candidates = [info["proposal"]]
+        elif claimed == "auto_last" and info["proposal"]["source"] == "auto_last":
+            candidates = [info["proposal"]]
+        elif claimed == "alternative":
+            candidates = info["alternatives"]
+        for cand in candidates:
+            if (_norm_vendor_key(cand["supplier"])
+                    == _norm_vendor_key(supplier)
+                    and cand["link"] == link):
+                source = claimed
+                if cand.get("vendorId"):
+                    vendor_id = cand["vendorId"]
+                    supplier = cand["supplier"]
+                break
+    return {"chosen_supplier": supplier, "chosen_vendor_id": vendor_id,
+            "chosen_link": link, "chosen_source": source}
+
+
+@app.get("/api/vendors/names")
+def vendor_names(db: Session = Depends(get_db),
+                 user: AuthUser = Depends(require_session)):
+    """Registered vendor names for the order-popup supplier picker.
+
+    Names only (no contact details): any signed-in user may suggest a
+    supplier, while the full vendor registry stays admin-only."""
+    rows = (db.query(Vendor.id, Vendor.name)
+            .order_by(Vendor.name.asc()).limit(2000).all())
+    return {"rows": [{"id": vid, "name": name} for vid, name in rows]}
+
+
+@app.get("/api/stock-requests/{rid}/supplier-proposal")
+def supplier_proposal(rid: int, db: Session = Depends(get_db),
+                      user: AuthUser = Depends(require_admin)):
+    """Admin review card data: proposal + alternatives for one row."""
+    row = db.query(StockRequest).filter(StockRequest.id == rid).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="درخواست پیدا نشد")
+    if getattr(row, "kind", None) != "supply":
+        raise HTTPException(
+            status_code=409,
+            detail="بازبینی فروشنده فقط برای درخواست تامین است")
+    _state, data = _load_state_payload(db)
+    info = _supplier_proposal(db, row, data)
+    return {"row": _stock_request_row(row, data),
+            "proposal": info["proposal"],
+            "alternatives": info["alternatives"],
+            "historyCount": info["historyCount"],
+            "sourceLabels": SUPPLIER_SOURCE_LABELS}
 
 
 @app.post("/api/my-orders")
@@ -5988,6 +6356,10 @@ def create_my_orders(payload: dict, db: Session = Depends(get_db),
         kind = str(it.get("kind") or it.get("type") or "").strip().lower()
         unreg = bool(it.get("isUnregistered")) or kind in (
             "unregistered", "new", "non_catalog", "non-catalog")
+        # v3.8.39: per-item suggested supplier + purchase link, for
+        # in-warehouse and unregistered items alike (both optional).
+        _sug_supplier, _sug_vendor_id, _sug_link = \
+            _parse_supplier_suggestion(db, it)
         if unreg:
             name = _clean_item_text(
                 it.get("name") or it.get("itemName"),
@@ -6006,6 +6378,10 @@ def create_my_orders(payload: dict, db: Session = Depends(get_db),
                     it.get("value") or it.get("itemValue")
                     or it.get("specs"), "مشخصات / مقدار", 200),
                 "item_link": _clean_item_link(
+                    it.get("link") or it.get("itemLink")) or _sug_link,
+                "suggested_supplier": _sug_supplier,
+                "suggested_vendor_id": _sug_vendor_id,
+                "suggested_link": _sug_link or _clean_item_link(
                     it.get("link") or it.get("itemLink")),
                 "similar_ack": ("1" if it.get("similarAck") in (
                     True, 1, "1", "true") else _clean_item_text(
@@ -6030,6 +6406,11 @@ def create_my_orders(payload: dict, db: Session = Depends(get_db),
                     lo=0, hi=1000000)
                 if note and note not in prev["note"]:
                     prev["note"] = (prev["note"] + "؛ " + note).strip("؛ ")[:1000]
+                if not prev.get("suggested_supplier") and _sug_supplier:
+                    prev["suggested_supplier"] = _sug_supplier
+                    prev["suggested_vendor_id"] = _sug_vendor_id
+                if not prev.get("suggested_link") and _sug_link:
+                    prev["suggested_link"] = _sug_link
                 continue
             seen_existing[key] = len(prepared)
             prepared.append({
@@ -6041,6 +6422,9 @@ def create_my_orders(payload: dict, db: Session = Depends(get_db),
                 "unit": str(part.get("unit") or "عدد"),
                 "item_mpn": "", "item_manufacturer": "", "item_value": "",
                 "item_link": "", "similar_ack": "",
+                "suggested_supplier": _sug_supplier,
+                "suggested_vendor_id": _sug_vendor_id,
+                "suggested_link": _sug_link,
             })
     first_app = _effective_approver(
         db, getattr(_fresh, "approver", None), user.username)
@@ -6060,11 +6444,18 @@ def create_my_orders(payload: dict, db: Session = Depends(get_db),
             item_mpn=prep["item_mpn"],
             item_manufacturer=prep["item_manufacturer"],
             item_value=prep["item_value"], item_link=prep["item_link"],
-            similar_ack=prep["similar_ack"], order_source="my_orders")
+            similar_ack=prep["similar_ack"], order_source="my_orders",
+            suggested_supplier=prep.get("suggested_supplier", ""),
+            suggested_vendor_id=prep.get("suggested_vendor_id"),
+            suggested_link=prep.get("suggested_link", ""))
         db.add(row)
         db.flush()
         rows.append(row)
         _extra = ""
+        if prep.get("suggested_supplier"):
+            _extra += " — فروشنده پیشنهادی: " + prep["suggested_supplier"]
+        if prep.get("suggested_link") and not prep["unreg"]:
+            _extra += " — لینک خرید پیشنهادی: " + prep["suggested_link"]
         if prep["unreg"]:
             _extra = " — قلم ثبت‌نشده در انبار"
             if prep["item_mpn"]:
@@ -6156,6 +6547,25 @@ def add_supply_request_to_purchase(rid: int, payload: dict = None, db: Session =
     if row.status != "pending":
         raise HTTPException(status_code=409, detail="این درخواست قبلاً پردازش شده است")
     state, data = _load_state_payload(db)
+    # v3.8.39 admin supplier review: the confirm that moves the row to
+    # the purchase list also stamps the chosen supplier/link + source.
+    # The UI always sends the reviewed choice; a bare legacy call is
+    # the admin confirming the proposal itself, so it records the
+    # proposal (user suggestion, else last purchase) as chosen.
+    _choice = (payload or {}).get("supplierChoice")
+    if _choice is None:
+        _prop = _supplier_proposal(db, row, data)["proposal"]
+        _choice = {"supplier": _prop["supplier"],
+                   "vendorId": _prop["vendorId"],
+                   "link": _prop["link"],
+                   "source": _prop["source"]}
+    _chosen = _validate_supplier_choice(db, row, _choice, data)
+    row.chosen_supplier = _chosen["chosen_supplier"]
+    row.chosen_vendor_id = _chosen["chosen_vendor_id"]
+    row.chosen_link = _chosen["chosen_link"]
+    row.chosen_source = _chosen["chosen_source"]
+    row.chosen_by = user.username
+    row.chosen_at = server_now()
     row.status = "added_to_purchase"
     row.approved_by = user.username
     row.approved_at = server_now()
@@ -6163,6 +6573,14 @@ def add_supply_request_to_purchase(rid: int, payload: dict = None, db: Session =
                + user.username + " آن را به لیست خرید اضافه کرد — قطعه: " + row.part_name
                + " — کد انبار: " + row.part_code + " — تعداد: " + _fmt_qty(row.qty)
                + " — پروژه: " + (row.project_name or "بدون پروژه هدف")
+               + ((" — فروشنده انتخاب‌شده: " + row.chosen_supplier)
+                  if row.chosen_supplier else "")
+               + ((" — لینک خرید انتخاب‌شده: " + row.chosen_link)
+                  if row.chosen_link else "")
+               + ((" — منبع انتخاب فروشنده: "
+                   + SUPPLIER_SOURCE_LABELS.get(row.chosen_source,
+                                                row.chosen_source))
+                  if row.chosen_source else "")
                + ((" — یادداشت: " + row.note) if row.note else ""))
     _append_request_event(data, row, user.username, details)
     raw = _state_raw(db, data)
@@ -7155,7 +7573,16 @@ def _purchase_order_row(po):
             "itemValue": getattr(po, "item_value", "") or "",
             "itemLink": getattr(po, "item_link", "") or "",
             "similarAck": getattr(po, "similar_ack", "") or "",
-            "orderSource": getattr(po, "order_source", "") or ""}
+            "orderSource": getattr(po, "order_source", "") or "",
+            "suggestedSupplier": getattr(po, "suggested_supplier", "") or "",
+            "suggestedVendorId": getattr(po, "suggested_vendor_id", None),
+            "suggestedLink": getattr(po, "suggested_link", "") or "",
+            "chosenSupplier": getattr(po, "chosen_supplier", "") or "",
+            "chosenVendorId": getattr(po, "chosen_vendor_id", None),
+            "chosenLink": getattr(po, "chosen_link", "") or "",
+            "chosenSource": getattr(po, "chosen_source", "") or "",
+            "chosenBy": getattr(po, "chosen_by", "") or "",
+            "chosenAt": stamp(getattr(po, "chosen_at", None))}
 
 
 def _parse_po_datetime(value):
@@ -7551,9 +7978,16 @@ def part_purchase_history(part_id: str, limit: int = 200, offset: int = 0,
             "projectName": po.project_name or "",
             "requester": po.requester or "",
         }
+        row["supplierSource"] = getattr(po, "chosen_source", "") or ""
+        row["supplierSourceLabel"] = SUPPLIER_SOURCE_LABELS.get(
+            row["supplierSource"], "")
         if user.is_admin:
             row["price"] = po.price
             row["link"] = po.link or ""
+            row["chosenBy"] = getattr(po, "chosen_by", "") or ""
+            row["chosenSupplier"] = getattr(
+                po, "chosen_supplier", "") or ""
+            row["chosenLink"] = getattr(po, "chosen_link", "") or ""
         out.append(row)
     return {"rows": out, "total": total, "isAdmin": bool(user.is_admin)}
 
@@ -7599,6 +8033,10 @@ def _po_search_text(po) -> str:
         po.requester, po.project_name, po.link, po.source_ref,
         getattr(po, "item_mpn", ""), getattr(po, "item_manufacturer", ""),
         getattr(po, "item_value", ""), getattr(po, "item_link", ""),
+        getattr(po, "suggested_supplier", ""),
+        getattr(po, "suggested_link", ""),
+        getattr(po, "chosen_supplier", ""),
+        getattr(po, "chosen_link", ""),
         "ثبت‌نشده" if getattr(po, "is_unregistered", 0) else "")))
 
 
@@ -7642,6 +8080,21 @@ def _build_po_from_item(db, data, body, user, header_code=None, header_date=None
             "item_link": getattr(supply_row, "item_link", "") or "",
             "similar_ack": getattr(supply_row, "similar_ack", "") or "",
             "order_source": getattr(supply_row, "order_source", "") or "",
+            "suggested_supplier": getattr(
+                supply_row, "suggested_supplier", "") or "",
+            "suggested_vendor_id": getattr(
+                supply_row, "suggested_vendor_id", None),
+            "suggested_link": getattr(
+                supply_row, "suggested_link", "") or "",
+            "chosen_supplier": getattr(
+                supply_row, "chosen_supplier", "") or "",
+            "chosen_vendor_id": getattr(
+                supply_row, "chosen_vendor_id", None),
+            "chosen_link": getattr(supply_row, "chosen_link", "") or "",
+            "chosen_source": getattr(
+                supply_row, "chosen_source", "") or "",
+            "chosen_by": getattr(supply_row, "chosen_by", "") or "",
+            "chosen_at": getattr(supply_row, "chosen_at", None),
         }
         qty_needed = supply_row.qty
         requester, project_name = supply_row.requester, supply_row.project_name
@@ -7677,7 +8130,10 @@ def _build_po_from_item(db, data, body, user, header_code=None, header_date=None
     now_dt = server_now()
     part_obj = next((p for p in data.get("parts", []) if isinstance(p, dict)
                      and str(p.get("id")) == str(part_id)), None)
-    raw_sup = cleaned.get("supplier") or (str(part_obj.get("source") or "").strip() if part_obj else "")
+    raw_sup = (cleaned.get("supplier")
+               or _item_fields.get("chosen_supplier")
+               or (str(part_obj.get("source") or "").strip()
+                   if part_obj else ""))
     _created_vendors = []
     v_obj = _resolve_or_create_vendor(db, raw_sup, user.username,
                                       created_out=_created_vendors) if raw_sup else None
@@ -7688,13 +8144,29 @@ def _build_po_from_item(db, data, body, user, header_code=None, header_date=None
         part_id=part_id, part_code=part_code, part_name=part_name, unit=unit,
         qty_needed=qty_needed, qty_ordered=cleaned["qty_ordered"],
         status="ordered",
-        link=cleaned.get("link", "") or _item_fields.get("item_link", ""),
+        link=(cleaned.get("link", "")
+              or _item_fields.get("chosen_link", "")
+              or _item_fields.get("item_link", "")),
         price=cleaned["price"], order_date=cleaned["order_date"],
         order_code=cleaned["order_code"], source_ref=source_ref,
         requester=requester, project_name=project_name,
         supplier=po_sup, vendor_id=v_obj.id if v_obj else None,
         ordered_by=user.username, ordered_at=now_dt, created_at=now_dt,
         **_item_fields)
+    # v3.8.39: ordering from a different supplier/link than the
+    # reviewed choice re-stamps the audit as a manual admin choice;
+    # a shortage order (no review step) records its supplier the
+    # same way. An unchanged reviewed choice keeps its source.
+    if (po.supplier or po.link) and (
+            _norm_vendor_key(po.supplier)
+            != _norm_vendor_key(po.chosen_supplier or "")
+            or (po.link or "") != (po.chosen_link or "")):
+        po.chosen_supplier = po.supplier
+        po.chosen_vendor_id = po.vendor_id
+        po.chosen_link = po.link or ""
+        po.chosen_source = "manual"
+        po.chosen_by = user.username
+        po.chosen_at = now_dt
     po.search_text = _po_search_text(po)
     db.add(po)
     db.flush()
@@ -8932,6 +9404,21 @@ def merge_vendors(payload: dict, db: Session = Depends(get_db),
             po.vendor_id = tgt.id
             po.supplier = tgt.name
             moved_orders += 1
+        # v3.8.39: suggestion/chosen references follow the merge, so a
+        # later review proposes the surviving vendor, never the dead id.
+        if getattr(po, "suggested_vendor_id", None) == src.id:
+            po.suggested_vendor_id = tgt.id
+            po.suggested_supplier = tgt.name
+        if getattr(po, "chosen_vendor_id", None) == src.id:
+            po.chosen_vendor_id = tgt.id
+            po.chosen_supplier = tgt.name
+    for sr in db.query(StockRequest).all():
+        if getattr(sr, "suggested_vendor_id", None) == src.id:
+            sr.suggested_vendor_id = tgt.id
+            sr.suggested_supplier = tgt.name
+        if getattr(sr, "chosen_vendor_id", None) == src.id:
+            sr.chosen_vendor_id = tgt.id
+            sr.chosen_supplier = tgt.name
 
     # Preserve contact info if target lacked fields that source had
     for col in ("website", "phone", "mobile", "contact_person", "address", "category_tags"):
@@ -15491,7 +15978,9 @@ _SERVER_TABLE_SPECS = (
       "rejected_by", "rejected_at", "canceled_by", "canceled_at", "completed_by", "completed_at",
       "current_approver", "approval_history", "is_unregistered", "item_mpn",
       "item_manufacturer", "item_value", "item_link", "similar_ack",
-      "order_source")),
+      "order_source", "suggested_supplier", "suggested_vendor_id",
+      "suggested_link", "chosen_supplier", "chosen_vendor_id",
+      "chosen_link", "chosen_source", "chosen_by", "chosen_at")),
     ("server_time", ServerTime,
      ("id", "offset_seconds", "source", "synced_at", "last_error", "provider", "clock_source", "clock_ok")),
     ("backup_config", BackupConfig,
@@ -15516,7 +16005,10 @@ _SERVER_TABLE_SPECS = (
       "ordered_at", "completed_by", "completed_at", "canceled_by",
       "canceled_at", "created_at", "search_text", "closed_short_zero",
       "is_unregistered", "item_mpn", "item_manufacturer", "item_value",
-      "item_link", "similar_ack", "order_source")),
+      "item_link", "similar_ack", "order_source",
+      "suggested_supplier", "suggested_vendor_id", "suggested_link",
+      "chosen_supplier", "chosen_vendor_id", "chosen_link",
+      "chosen_source", "chosen_by", "chosen_at")),
     ("vendors", Vendor,
      ("id", "name", "norm_key", "website", "phone", "mobile",
       "contact_person", "address", "category_tags", "notes",
@@ -15530,7 +16022,8 @@ _SERVER_TABLE_SPECS = (
       "created_at", "updated_at")),
 )
 _INT_COLS = {"id", "interval_hours", "interval_minutes", "latest_size",
-             "supply_request_id", "vendor_id", "size", "is_unregistered"}
+             "supply_request_id", "vendor_id", "size", "is_unregistered",
+             "suggested_vendor_id", "chosen_vendor_id"}
 # v88: stock_requests.qty is a float quantity — restore must accept 2.5
 # as well as an int 3 from a backup made before the change.
 _FLOAT_COLS = {"qty", "qty_needed", "qty_ordered", "qty_received",
@@ -15538,7 +16031,7 @@ _FLOAT_COLS = {"qty", "qty_needed", "qty_ordered", "qty_received",
 _BOOL_COLS = {"is_admin", "can_edit", "perm_stock_io", "perm_warehouse_full",
               "perm_project_orders", "perm_projects_full", "enabled", "clock_ok"}
 _TS_COLS = {"created_at", "last_seen", "synced_at", "approved_at",
-            "rejected_at", "canceled_at", "completed_at", "ordered_at",
+            "rejected_at", "canceled_at", "completed_at", "ordered_at", "chosen_at",
             "last_auto_at", "next_run_at", "last_at", "updated_at", "last_check_at"}
 # part_images/part_substitutes carry ISO strings, not datetimes.
 _STR_TS_TABLES = {"part_images", "part_substitutes"}
