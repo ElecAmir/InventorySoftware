@@ -147,8 +147,7 @@ def test_stock_in_form_source():
     form = src[start:src.index("function openStockOut(id){", start)]
     assert "کد سفارش خرید" in form
     assert "maxToday:true" in form
-    assert "{key:'price'" not in form
-    assert "قیمت" not in form
+    assert "{key:'price',label:'قیمت واحد (اختیاری)'" in form  # v3.8.42: unit price recorded
     assert "save(savedOk=>" in form
 
 
