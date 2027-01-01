@@ -8127,6 +8127,39 @@ def list_purchase_orders(status: str = "", limit: int = 500, offset: int = 0,
 
 
 
+@app.get("/api/parts/last-suppliers")
+def parts_last_suppliers(ids: str = "", db: Session = Depends(get_db),
+                         user: AuthUser = Depends(require_session)):
+    """Last supplier per part (v3.8.43 shortage-by-supplier view).
+
+    Same unified attribution as the admin supplier proposal
+    (_part_supplier_history: purchase orders, stock-in/creation
+    events, then the part's own source) — the newest option's
+    supplier name. Supplier names are visible to signed-in users
+    (part history shows them); price/link are never returned here.
+    """
+    wanted = []
+    seen = set()
+    for raw in str(ids or "").split(","):
+        pid = raw.strip()
+        if pid and pid not in seen:
+            seen.add(pid)
+            wanted.append(pid)
+        if len(wanted) >= 1000:
+            break
+    data = None
+    if wanted:
+        try:
+            _row, data = _load_state_payload(db)
+        except HTTPException:
+            data = None
+    out = {}
+    for pid in wanted:
+        history = _part_supplier_history(db, pid, data)
+        out[pid] = history[0]["supplier"] if history else ""
+    return {"suppliers": out}
+
+
 @app.get("/api/parts/{part_id}/purchase-history")
 def part_purchase_history(part_id: str, limit: int = 200, offset: int = 0,
                           db: Session = Depends(get_db),
