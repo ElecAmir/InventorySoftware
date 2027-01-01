@@ -366,7 +366,7 @@ def test_edit_unregistered_resets_chain(env):
     assert row["status"] == "awaiting_approval"
     assert row["currentApprover"] == SUP[0]
     assert row["itemMpn"] == "XYZ-124" and row["qty"] == 6
-    assert row["approvalHistory"] == []
+    assert [h.get("action") for h in row["approvalHistory"]] == ["approved", "reset"]  # v3.8.42: preserved, not erased
 
 
 def test_backup_specs_include_new_columns():
@@ -404,4 +404,4 @@ def test_frontend_rename_kpi_popup():
                    "purRecResolveHTML", "ثبت قطعه جدید",
                    "اتصال به قطعه موجود"):
         assert needle in INDEX, needle
-    assert '<span class="app-ver">3.8.41</span>' in INDEX
+    assert '<span class="app-ver">3.8.42</span>' in INDEX
