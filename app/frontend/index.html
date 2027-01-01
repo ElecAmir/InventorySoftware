@@ -2427,7 +2427,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.41</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.42</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -15728,7 +15728,7 @@ function addLog(action,part,extra){
     qty:extra.qty,qtyBefore:qtyBefore,qtyAfter:qtyAfter,delta:delta,
     source:extra.source||'',supplier:extra.supplier||'',project:extra.project||'',
     note:extra.note||'',buyDate:extra.buyDate||'',exitDate:extra.exitDate||'',
-    purchaseOrderCode:extra.purchaseOrderCode||'',purchaseLink:extra.purchaseLink||'',
+    purchaseOrderCode:extra.purchaseOrderCode||'',purchaseLink:extra.purchaseLink||'',price:(extra.price!=null?extra.price:null),
     changes:extra.changes||[],eventStatus:extra.eventStatus||'',
     details:extra.details||''});
 }
@@ -16655,7 +16655,7 @@ function openAddPart(prefill){
     const _addPrice=_addPriceStr!==''?parseFloat(_addPriceStr):null;
     if(_addPrice!==null&&(!isFinite(_addPrice)||_addPrice<0)){toast('قیمت نامعتبر است','err');return;}
     const part={id:uid(),stockCode:v.stockCode.trim(),name:v.name,value:v.value,locationId:v.locationId||null,palletId:v.palletId||null,projectRef:v.projectRef||null,qty:q0,unit:v.unit||'عدد',buyDate:v.buyDate,source:purCanonicalSupplierInput(v.source),price:_addPrice,note:v.note,attrs:v.attrs||{},lowMin:lowMin,imgLink:(v.imgLink||'').trim(),imgLink2:(v.imgLink2||'').trim()};
-    state.parts.push(part);const _ful=fulfilPending(part.id);addLog('add',part,{qty:part.qty,source:v.source,note:v.note});save();closeModal();renderAll();toast('قطعه ثبت شد'+(_ful?(' — '+faNum(_ful)+' از رزروهای معلق تأمین شد'):''),'ok');
+    state.parts.push(part);const _ful=fulfilPending(part.id);addLog('add',part,{qty:part.qty,source:part.source,note:v.note,buyDate:v.buyDate||'',price:_addPrice,purchaseLink:part.imgLink2||part.imgLink||''});save();closeModal();renderAll();toast('قطعه ثبت شد'+(_ful?(' — '+faNum(_ful)+' از رزروهای معلق تأمین شد'):''),'ok');
   },'افزودن',false,{layout:'form',icon:'📦',subtitle:'یک قطعهٔ جدید به انبار اضافه کنید',sections:PART_FORM_SECTIONS});
 }
 /* ---------- Bulk import from Excel (افزودن گروهی) ----------
@@ -17055,6 +17055,7 @@ function openEditPart(id){
       if(typeof mouserDoneSet==='function')mouserDoneSet().delete(p.id);
     }
     const _diff=partChangeDetails(_before,p);
+    if(!_diff){closeModal();toast('تغییری ثبت نشد — مشخصات همان قبلی است','ok');return;}
     addLog('edit',p,{source:v.source,note:'ویرایش مشخصات',details:_diff});save();closeModal();renderAll();toast('تغییرات ذخیره شد','ok');
   },'ذخیره',false,{layout:'form',icon:'✏️',subtitle:'کد انبار: '+(p.stockCode||'—'),sections:PART_FORM_SECTIONS});
   initSubstitutesEditor(p.id);
@@ -17214,11 +17215,14 @@ function openPartHistory(id){
   root.innerHTML='<div class="overlay" onclick="if(event.target===this)modalOutsideClick()"><div class="modal modal-wide" style="width:860px;max-width:96vw"><div class="modal-head">📜 تاریخچه‌ی قطعه — '+esc(p.name)+(p.stockCode?(' <span class="muted">('+esc(p.stockCode)+')</span>'):'')+'</div><div class="modal-body" style="gap:16px" id="part-hist-body"><p>⏳ در حال بارگذاری…</p></div><div class="modal-foot"><button class="primary" onclick="closeModal()">بستن</button></div></div></div>';
   document.addEventListener('keydown',modalEsc);
   const logs=partLogs(p);
-  const ins=logs.filter(l=>l.action==='in'||l.action==='add');
-  const edits=logs.filter(l=>l.action==='edit'||l.actionType==='part_edit');
+  /* v3.8.42: classify by actionType — stocktake-in and substitute-add
+     are not purchases, image/BOM edits are not spec changes. Legacy
+     rows without actionType keep the old action-based reading. */
+  const ins=logs.filter(l=>l.actionType?['part_in','part_add'].includes(l.actionType):(l.action==='in'||l.action==='add'));
+  const edits=logs.filter(l=>l.actionType?l.actionType==='part_edit':l.action==='edit');
   let pos=[];let isAdmin=false;
   try{
-    const r=apiJSON('GET','/api/parts/'+encodeURIComponent(id)+'/purchase-history?limit=200');
+    const r=apiJSON('GET','/api/parts/'+encodeURIComponent(id)+'/purchase-history?limit=500');
     if(r.status===200&&r.body){pos=r.body.rows||[];isAdmin=!!r.body.isAdmin;}
   }catch(e){}
   const stFa={ordered:'سفارش ثبت‌شده',completed:'تکمیل‌شده',canceled:'لغوشده'};
@@ -17236,12 +17240,17 @@ function openPartHistory(id){
       +(po.completedAt?(' — تکمیل: '+fmtTime(po.completedAt)):'')
       +(po.orderedBy?(' — ثبت‌کننده: '+esc(po.orderedBy)):'')+'</div>'});
   });
+  const poCodes=new Set(pos.map(po=>String(po.orderCode||'')).filter(Boolean));
   ins.forEach(l=>{
+    /* v3.8.42: a PO receive writes an 'in' event for the same order;
+       the PO row above already is that purchase — counting both
+       doubled every completed purchase in this list. */
+    if(l.purchaseOrderCode&&poCodes.has(String(l.purchaseOrderCode)))return;
     buyRows.push({ts:l.buyDate||l.ts||'',html:
       '<b>'+esc(l.source||l.supplier||'ورود انبار')+'</b> — ورود '+faNum(l.qty!=null?l.qty:0)+' '+esc(p.unit||'عدد')
       +(l.purchaseOrderCode?(' — کد سفارش خرید: '+esc(l.purchaseOrderCode)):'')
-      +(l.price?(' — قیمت: '+faNum(l.price)):'')
-      +(l.purchaseLink&&/^https?:\/\//i.test(l.purchaseLink)?(' — <a href="'+esc(l.purchaseLink)+'" target="_blank" rel="noopener">لینک خرید 🔗</a>'):'')
+      +(isAdmin&&l.price?(' — قیمت: '+faNum(l.price)):'')
+      +(isAdmin&&l.purchaseLink&&/^https?:\/\//i.test(l.purchaseLink)?(' — <a href="'+esc(l.purchaseLink)+'" target="_blank" rel="noopener">لینک خرید 🔗</a>'):'')
       +(l.note?(' — '+esc(l.note)):'')
       +'<div class="muted" style="font-size:11.5px">'+(l.buyDate?('تاریخ خرید: '+esc(isoToJalali(String(l.buyDate).slice(0,10))||l.buyDate)+' — '):'')+'ثبت ورود: '+fmtTime(l.ts)+(l.user?(' — کاربر: '+esc(l.user)):'')+'</div>'});
   });
@@ -17268,6 +17277,7 @@ function openStockIn(id){
     {key:'buyDate',label:'تاریخ خرید (شمسی)',type:'jalalidate',maxToday:true,value:todayIso},
     {key:'purchaseOrderCode',label:'کد سفارش خرید (اختیاری)',type:'text',value:'',hint:'می‌تواند تکراری باشد؛ چند قطعه با یک کد سفارش خرید ورود می‌خورند.'},
     {key:'purchaseLink',label:'لینک خرید (اختیاری)',type:'text',value:'',hint:'لینک صفحه خرید این قطعه؛ در رویدادهای انبار و تاریخچه قطعه ثبت می‌شود.'},
+    {key:'price',label:'قیمت واحد (اختیاری)',type:'number',value:'',hint:'قیمت هر عدد در این خرید؛ در تاریخچه قطعه ثبت و قیمت قطعه به‌روز می‌شود.'},
     {key:'note',label:'یادداشت',type:'textarea',value:''}
   ];
   openModal('ورود موجودی — '+p.name,fields,v=>{
@@ -17276,9 +17286,12 @@ function openStockIn(id){
     const poCode=String(v.purchaseOrderCode||'').trim();
     const buyLink=String(v.purchaseLink||'').trim();
     if(buyLink&&!/^https?:\/\/[^\s]+$/i.test(buyLink)){toast('لینک خرید باید با http:// یا https:// شروع شود','err');return;}
-    p.qty=(Number(p.qty)||0)+q;if(v.source)p.source=purCanonicalSupplierInput(v.source);if(v.buyDate)p.buyDate=v.buyDate;
+    const priceStr=v.price==null?'':String(v.price).trim();
+    const unitPrice=priceStr!==''?parseFloat(priceStr):null;
+    if(unitPrice!==null&&(!isFinite(unitPrice)||unitPrice<0)){toast('قیمت واحد نامعتبر است','err');return;}
+    p.qty=(Number(p.qty)||0)+q;if(v.source)p.source=purCanonicalSupplierInput(v.source);if(v.buyDate)p.buyDate=v.buyDate;if(unitPrice!==null)p.price=unitPrice;
     const fulfilled=fulfilPending(p.id);
-    addLog('in',p,{qty:q,source:v.source,note:v.note,buyDate:v.buyDate||'',purchaseOrderCode:poCode,purchaseLink:buyLink});
+    addLog('in',p,{qty:q,source:p.source||v.source,note:v.note,buyDate:v.buyDate||'',purchaseOrderCode:poCode,purchaseLink:buyLink,price:unitPrice});
     const okBtn=document.getElementById('modal-ok');if(okBtn)okBtn.disabled=true;
     /* v3.8.12: render only after the save is confirmed, so the part
        page (quantity + history) updates in place instead of showing
@@ -22930,7 +22943,7 @@ function purSubmitBatchOrder(){
   closeModal();purFetch();PUR.view='pending';renderPurchase();
   toast(faNum(res.body.count||items.length)+' سفارش در سبد «'+code+'» ثبت و به در حال تامین منتقل شد','ok');
 }
-var _PO_REC={id:null,mode:'full',rem:0,ord:0,prev:0};
+var _PO_REC={id:null,mode:'full',rem:0,ord:0,prev:0,opId:null};
 
 function purRecResolveHTML(po){
   var palletOpts='<option value="">— انتخاب پالت —</option>'+(state.pallets||[]).slice().sort(faCmp).map(function(pl){
@@ -23080,7 +23093,8 @@ function purSubmitComplete(){
   var _poNow=purFindPO(_PO_REC.id);
   var _resolve=(qty>0)?purRecResolvePayload(_poNow):null;
   if(_resolve===false)return;
-  var _body={opId:_opId(),receivedQty:qty,partial:isPart,closeOrder:closeOrder};
+  if(!_PO_REC.opId)_PO_REC.opId=_opId();
+  var _body={opId:_PO_REC.opId,receivedQty:qty,partial:isPart,closeOrder:closeOrder};
   if(_resolve)_body.resolve=_resolve;
   var res=apiJSON('POST','/api/purchase-orders/'+_PO_REC.id+'/complete',_body,purEditToken());
   if(res.status!==200){toast('ثبت دریافت ممکن نشد: '+((res.body&&res.body.detail)||('خطا '+res.status)),'err');return;}
@@ -23686,7 +23700,7 @@ function reqChainApproved(r){
 }
 function reqCompletedPartial(r){
   var po=r.purchaseOrder;
-  return !!(r.status==='completed'&&po&&po.qtyOrdered&&po.qtyReceived<po.qtyOrdered);
+  return !!(r.status==='completed'&&po&&po.qtyOrdered&&po.qtyReceived>0&&po.qtyReceived<po.qtyOrdered);
 }
 function myReqStageShortLabel(r){
   if(!r)return '';
@@ -23698,9 +23712,12 @@ function myReqStageShortLabel(r){
     var pTxt=(po&&po.isPartial)?(' · تحویل جزئی '+faNum(po.qtyReceived)+'/'+faNum(po.qtyOrdered)):'';
     return 'در حال تامین'+(po&&po.orderCode?' ('+po.orderCode+pTxt+')':pTxt);
   }
-  if(r.status==='completed')return reqCompletedPartial(r)
-    ?('تکمیل با تحویل جزئی '+faNum(r.purchaseOrder.qtyReceived)+'/'+faNum(r.purchaseOrder.qtyOrdered))
-    :'کالا رسید و تکمیل شد';
+  if(r.status==='completed'){
+    if(r.purchaseOrder&&r.purchaseOrder.closedShortZero)return 'بدون تحویل بسته شد';
+    return reqCompletedPartial(r)
+      ?('تکمیل با تحویل جزئی '+faNum(r.purchaseOrder.qtyReceived)+'/'+faNum(r.purchaseOrder.qtyOrdered))
+      :'کالا رسید و تکمیل شد';
+  }
   if(r.status==='rejected')return 'رد شد';
   if(r.status==='canceled')return 'لغو شد';
   if(r.status==='done')return 'تایید و تحویل شد';
