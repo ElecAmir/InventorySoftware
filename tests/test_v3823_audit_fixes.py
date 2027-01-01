@@ -1005,6 +1005,6 @@ def test_a12_edit_after_approval_resets_chain():
         with main.SessionLocal() as db:
             row = db.query(main.StockRequest).filter(
                 main.StockRequest.id == rid).first()
-            assert json.loads(row.approval_history or "[]") == []
+            assert [h.get("action") for h in json.loads(row.approval_history or "[]")] == ["approved", "reset"]  # v3.8.42 preserved
             assert row.status in ("pending", "awaiting_approval")
             assert row.current_approver != "boss"
