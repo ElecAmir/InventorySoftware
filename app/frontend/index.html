@@ -715,8 +715,11 @@ th.sortable .arrow{font-size:10px;margin-right:2px;}
 .pal-grid .ops{justify-content:center;}
 .pal-grid td.pal-name-cell,.pal-grid td.pal-group-cell,.pal-grid td.pal-note-cell{white-space:normal;overflow-wrap:anywhere;text-align:center;}
 .pal-grid .pal-name-content,.pal-grid .pal-group-content,.pal-grid .pal-note-content{display:inline-block;max-width:320px;white-space:normal;overflow-wrap:anywhere;text-align:center;}
-.project-grid .project-name{max-width:320px;white-space:normal;overflow-wrap:anywhere;text-align:center;}
-.project-grid .project-description{max-width:320px;white-space:normal;overflow-wrap:anywhere;text-align:center;}
+.project-grid .project-name{max-width:420px;white-space:normal;overflow-wrap:anywhere;text-align:right;padding-top:0;padding-bottom:0;}
+.project-grid .prj-tree-cell{display:flex;align-items:stretch;min-height:40px;text-align:right}
+.project-grid th[data-col-key="prj-name"]{width:38%}
+.project-grid .prj-tree-name{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:6px 0;text-align:right;overflow-wrap:anywhere}
+.project-grid .project-description{max-width:320px;white-space:normal;overflow-wrap:anywhere;text-align:right;}
 .project-grid .ops{justify-content:center;}
 /* v67 — expandable project tree in the Projects list: the arrow button
    rotates smoothly (◀ collapsed -> ▼ expanded) and child rows are
@@ -1610,6 +1613,26 @@ body.light .psz-num input{background:rgba(47,107,237,.16);}
 .agg-done-step{display:inline-flex;align-items:center;gap:6px}
 .agg-done-step button{min-width:28px;padding:2px 8px}
 .st-agg{background:#ede9fe;color:#6d28d9;border:1px solid #c4b5fd}
+/* v3.8.43 — shortage view switcher + group rows, tree guides */
+.agg-short-views{display:inline-flex;gap:4px;flex-wrap:wrap;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:3px}
+.agg-short-views button{border:1px solid transparent;background:transparent;border-radius:8px;padding:5px 12px;cursor:pointer;font:inherit;color:var(--muted);font-weight:600}
+.agg-short-views button.on{background:var(--panel);color:var(--text);border-color:var(--border);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.grid tr.agg-group-row td{background:var(--accent-soft);font-weight:700;border-top:2px solid var(--border);text-align:right}
+.grid tr.agg-group-row .agg-group-total{color:var(--red);font-weight:800;margin-right:14px}
+.tree-guides{display:flex;flex:none;align-self:stretch}
+.tree-guide{width:24px;flex:none;position:relative}
+.tree-guide::before{content:'';position:absolute;right:11px;top:0;bottom:0;border-right:1.5px solid color-mix(in srgb,var(--muted) 65%,transparent)}
+.tree-guide.tg-empty::before{display:none}
+.tree-guide.tg-last::before{bottom:50%}
+.tree-guide.tg-elbow::after{content:'';position:absolute;right:11px;top:50%;width:13px;border-top:1.5px solid color-mix(in srgb,var(--muted) 65%,transparent)}
+.prj-arrow-slot{width:24px;flex:none;display:flex;align-items:center;justify-content:center}
+.prj-folder-ico{width:24px;flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1}
+.agg-tree-row{display:flex;align-items:stretch}
+.agg-tree-row .agg-tree-main{flex:1;min-width:0}
+.agg-tree-arrow{background:none;border:none;cursor:pointer;padding:2px 5px;font-size:11px;line-height:1;color:var(--muted);border-radius:6px}
+.agg-tree-arrow:hover{color:var(--accent);background:var(--panel2)}
+.agg-tree-arrow .prj-arrow-ico{display:inline-block;transition:transform .22s ease}
+.agg-tree-arrow.open .prj-arrow-ico{transform:rotate(-90deg)}
 
 /* v41 — one card per list on order pages, and the deduction-requests desk. */
 .list-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:12px;margin-bottom:18px;width:100%}
@@ -2427,7 +2450,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.42</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.43</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -4313,10 +4336,12 @@ const AGG_COLS=[
   {key:'stock',label:'موجودی',num:true},
   {key:'short',label:'کسری',num:true},
   {key:'subs',label:'جایگزین'},
+  {key:'supplier',label:'آخرین تامین‌کننده'},
+  {key:'category',label:'دسته‌بندی انبار'},
   {key:'projects',label:'پروژه‌ها'},
   {key:'note',label:'یادداشت'}
 ];
-const AGG_DEFAULTS={code:true,value:true,need:true,stock:true,short:true,subs:true,projects:true,note:true};
+const AGG_DEFAULTS={code:true,value:true,need:true,stock:true,short:true,subs:true,supplier:true,category:true,projects:true,note:true};
 if(!prefs.aggVis)prefs.aggVis=Object.assign({},AGG_DEFAULTS);
 Object.keys(AGG_DEFAULTS).forEach(k=>{if(!(k in prefs.aggVis))prefs.aggVis[k]=AGG_DEFAULTS[k];});
 var AGG={colsOpen:false};
@@ -12180,7 +12205,7 @@ function aggVisibleCols(rows){
   return vis;
 }
 function aggTable(rows){
-  if(!rows.length)return '<div class="hist-empty">—</div>';
+  aggLastSuppliers(rows);
   var cell={
     code:function(r){return '<b>'+esc(r.code)+'</b>';},
     name:function(r){return esc(r.name);},
@@ -12189,6 +12214,8 @@ function aggTable(rows){
     stock:function(r){return faNum(r.stock);},
     short:function(r){return r.ok?'—':'<b style="color:var(--red)">'+faNum(r.short)+'</b>';},
     subs:function(r){return r.ok?'—':(subsHintHTML(r.partId)||'—');},
+    supplier:function(r){return esc(aggRowSupplier(r));},
+    category:function(r){return esc(aggRowCategory(r));},
     projects:function(r){return aggProjectsText(r);},
     note:function(r){return esc(r.note||'—');}
   };
@@ -12201,11 +12228,24 @@ function aggTable(rows){
     vis.forEach(function(c){h+='<td'+(c.num?' class="num"':'')+'>'+(c.attr?esc((r.attrs&&r.attrs[c.key.slice(5)])||'—'):cell[c.key](r))+'</td>';});
     h+='</tr>';
   });
+  if(!rows.length)h+='<tr><td colspan="'+(vis.length+2)+'"><div class="hist-empty">موردی وجود ندارد</div></td></tr>';
   return h+'</tbody></table>';
 }
 function aggManualHTML(manual,aggId){
   if(!manual.length)return '';
-  return '<div class="prj-use agg-list-gap"><div class="t"><span class="dot" style="background:var(--amber)"></span>ثبت‌نشده در انبار<span class="cnt"><b>'+faNum(manual.length)+'</b><span class="w">قطعه</span></span>'+(aggId?'<span style="margin-right:auto"></span><button class="primary" onclick="aggExportListExcel(\''+aggId+'\',\'manual\')" title="فایل Excel قطعات ثبت‌نشده">⬆ Export in Excel</button>':'')+'</div><div class="prj-use-list"><div class="hist-empty">'+manual.map(function(m){return esc(m.name)+(m.value?' — '+esc(m.value):'')+' (نیاز '+faNum(m.need)+')'+(m.projects&&m.projects.length?' — '+aggProjectsText(m,3):'');}).join('، ')+'</div></div></div>';
+  var cols=[{key:'name',label:'نام قطعه'},{key:'value',label:'مقدار / مشخصات'},{key:'need',label:'نیاز کل',num:true},{key:'unit',label:'واحد'},{key:'projects',label:'پروژه‌ها'}];
+  var vis=inlineVisCols('agg-manual-inline',cols);
+  var cell={name:function(m){return '<b>'+esc(m.name)+'</b>';},value:function(m){return esc(m.value||'—');},
+    need:function(m){return '<span class="rpt-need">'+faNum(m.need)+'</span>';},unit:function(m){return esc(m.unit||'عدد');},
+    projects:function(m){return aggProjectsText(m,5);}};
+  var tbl='<div class="rpt-table"><table class="grid" data-col-list="agg-manual-inline"><thead><tr>'
+    +vis.map(function(c){return '<th data-col-key="'+c.key+'"'+(c.num?' class="num"':'')+'>'+c.label+'</th>';}).join('')
+    +'</tr></thead><tbody>'+manual.map(function(m){return '<tr>'+vis.map(function(c){return '<td'+(c.num?' class="num"':'')+'>'+cell[c.key](m)+'</td>';}).join('')+'</tr>';}).join('')
+    +'</tbody></table></div>';
+  return '<div class="prj-use agg-list-gap"><div class="t"><span class="dot" style="background:var(--amber)"></span>ثبت‌نشده در انبار<span class="cnt"><b>'+faNum(manual.length)+'</b><span class="w">قطعه</span></span><span style="margin-right:auto"></span>'
+    +inlineColsButton('agg-manual-inline',cols)
+    +(aggId?'<button class="primary" onclick="aggExportListExcel(\''+aggId+'\',\'manual\')" title="فایل Excel قطعات ثبت‌نشده">⬆ Export in Excel</button>':'')
+    +'</div><div class="prj-use-list">'+tbl+'</div></div>';
 }
 function aggColsButton(data){return '<span class="cols-wrap"><button class="cols-btn '+(AGG.colsOpen?'on':'')+'" onclick="aggToggleColsMenu()">⚙ ستون‌ها</button>'+(AGG.colsOpen?aggColsPopover(data):'')+'</span>';}
 function aggColsPopover(data){
@@ -12216,12 +12256,293 @@ function aggColsPopover(data){
 function aggToggleColsMenu(){AGG.colsOpen=!AGG.colsOpen;renderView();}
 function aggSetCol(k,v){prefs.aggVis[k]=v;savePreferences();renderView();}
 function aggResetCols(){prefs.aggVis=Object.assign({},AGG_DEFAULTS);clearColOrder('agg');savePreferences();renderView();toast('ستون‌های سفارش تجمیعی به حالت پیش‌فرض برگشت','ok');}
+/* ================= v3.8.43 — aggregate tree, shortage views, columns ================= */
+/* Inline column menu for aggregate lists that live on a page (not in a
+   list pop-up): same prefs.listVis store and same popover as the pop-up
+   lists, so visibility behaves alike everywhere. */
+var INLINE_COLS_OPEN='';
+function inlineColsButton(type,cols){
+  var open=INLINE_COLS_OPEN===type;
+  var items=(cols||[]).map(function(c){return '<label class="cols-item"><input type="checkbox" '+(lmVis(type,c.key)?'checked':'')+' onchange="inlineSetCol(\''+type+'\',\''+esc(jsStr(c.key))+'\',this.checked)"><span>'+esc(c.label)+'</span></label>';}).join('');
+  return '<span class="cols-wrap"><button class="cols-btn '+(open?'on':'')+'" onclick="inlineColsToggle(\''+type+'\')">⚙ ستون‌ها</button>'
+    +(open?'<div class="cols-pop"><div class="cols-items">'+items+'</div><button class="cols-reset" onclick="inlineResetCols(\''+type+'\')">↺ بازنشانی به پیش‌فرض</button></div>':'')+'</span>';
+}
+function inlineColsToggle(type){INLINE_COLS_OPEN=(INLINE_COLS_OPEN===type?'':type);renderView();}
+function inlineSetCol(type,key,v){var m=prefs.listVis[type]||(prefs.listVis[type]={});m[key]=!!v;savePreferences();renderView();}
+function inlineResetCols(type){delete prefs.listVis[type];savePreferences();INLINE_COLS_OPEN='';renderView();toast('ستون‌های این لیست به حالت پیش‌فرض برگشت','ok');}
+function inlineVisCols(type,cols){return (cols||[]).filter(function(c){return lmVis(type,c.key);});}
+
+/* Tree guides (RTL): one 24px guide per ancestor level; the last guide
+   elbows into the row, ancestor guides continue only while that
+   ancestor still has siblings below. Folder + arrow slots are fixed
+   width so they line up vertically under each other at every depth. */
+function treeGuidesHTML(guides,isLast){
+  if(!guides||!guides.length)return '';
+  return '<span class="tree-guides">'+guides.map(function(cont,i){
+    var last=i===guides.length-1;
+    var cls='tree-guide'+(last?' tg-elbow'+(isLast?' tg-last':''):(cont?'':' tg-empty'));
+    return '<span class="'+cls+'"></span>';
+  }).join('')+'</span>';
+}
+function prjDepthOf(id){
+  var d=0,seen={},cur=prjById(id);
+  while(cur&&cur.pbsParent&&!seen[cur.id]){seen[cur.id]=1;var pid=pbsDiagramParentId(cur);if(!pid||!prjById(pid))break;d++;cur=prjById(pid);}
+  return d;
+}
+function aggPrjTreeCellHTML(prjId,nameHTML){
+  var d=prjDepthOf(prjId);
+  var guides=[];for(var i=0;i<d;i++)guides.push(true);
+  return '<span class="prj-tree-cell" style="display:flex;align-items:stretch;text-align:right">'+treeGuidesHTML(guides,false)
+    +'<span class="prj-folder-ico">'+(prjHasSubbranches(prjId)?'🗂️':'📁')+'</span>'
+    +'<span class="prj-tree-name" style="display:flex;align-items:center;gap:6px;padding:4px 0">'+nameHTML+'</span></span>';
+}
+
+/* Aggregate project picker: the SAME collapsed PBS tree as every other
+   project picker (projectPickItems, v3.8.33) — arrows expand one level
+   at a time, search/group filter reveals deep branches with their
+   ancestors. mode 'wiz' adds to AGGWIZ.sel, mode 'edit' to the edit
+   modal (only AGE_EDIT_ADDABLE projects are addable there). */
+var AGE_EXPANDED={};
+function aggTreeToggle(mode,id){
+  var store=(mode==='wiz'&&AGGWIZ)?(AGGWIZ.expanded||(AGGWIZ.expanded={})):AGE_EXPANDED;
+  if(store[id])delete store[id];else store[id]=1;
+  if(mode==='wiz')aggWizApplyFilter();else agePickerFilter();
+}
+function aggTreeListHTML(mode){
+  var q='',gid='';
+  if(mode==='wiz'){q=aggWizNorm(AGGWIZ?AGGWIZ.q:'');gid=AGGWIZ?AGGWIZ.grp:'';}
+  else{var el=document.getElementById('age-pick-filter');q=aggWizNorm(el?el.value:'');}
+  var groups=state.prjGroups||[];
+  var grpIds=null;
+  if(gid&&gid!=='__none')grpIds=new Set([gid].concat(descendantsPG(gid)));
+  function selfMatch(pr){
+    if(q&&aggWizNorm(pbsProjectPath(pr.id)+' '+pr.name).indexOf(q)<0)return false;
+    if(gid==='__none')return !pr.groupId||!groups.some(function(x){return x.id===pr.groupId;});
+    if(gid)return grpIds.has(pr.groupId);
+    return true;
+  }
+  var filtering=!!(q||gid);
+  var expanded=(mode==='wiz'&&AGGWIZ)?(AGGWIZ.expanded||(AGGWIZ.expanded={})):AGE_EXPANDED;
+  var addable=null;
+  if(mode==='edit'){addable={};AGE_EDIT_ADDABLE.forEach(function(pr){addable[pr.id]=1;});}
+  var visibleCount=0;
+  function renderKids(kids,depth,guides){
+    var html='';
+    kids.forEach(function(it,idx){
+      var pr=prjById(it.v);if(!pr)return;
+      var isLast=idx===kids.length-1;
+      var kidHtml=renderKids(it.kids||[],depth+1,guides.concat([!isLast]));
+      var match=selfMatch(pr);
+      var descMatch=kidHtml.indexOf('data-match="1"')>=0;
+      if(filtering&&!match&&!descMatch)return;
+      if(match)visibleCount++;
+      var open=filtering?descMatch:!!expanded[pr.id];
+      var hasKids=(it.kids||[]).length>0;
+      var picked=mode==='wiz'?!!(AGGWIZ&&AGGWIZ.sel[pr.id]):!addable[pr.id];
+      var grp=prjGroupName(pr.groupId)||'بدون گروه';
+      var addFn=mode==='wiz'?'aggWizAddPrj':'aggEditAddPrj';
+      html+='<div class="aggw-list-prj agg-tree-row" data-list-prj="'+pr.id+'" data-depth="'+depth+'" data-match="'+(match?1:0)+'" data-grp="'+(pr.groupId||'')+'" data-name="'+esc(pbsProjectPath(pr.id))+'">'
+        +treeGuidesHTML(guides,isLast)
+        +'<span class="prj-arrow-slot">'+(hasKids?'<button type="button" class="agg-tree-arrow'+(open?' open':'')+'" data-agg-arrow="'+pr.id+'" title="'+(open?'بستن شاخه':'باز کردن شاخه')+'" onclick="aggTreeToggle(\''+mode+'\',\''+pr.id+'\')"><span class="prj-arrow-ico">◀</span></button>':'')+'</span>'
+        +'<span class="prj-folder-ico">'+(hasKids?'🗂️':'📁')+'</span>'
+        +'<span class="agg-tree-main"><button data-pick-btn="'+pr.id+'" '+(picked?'disabled':'')+' onclick="'+addFn+'(\''+pr.id+'\')"><b>'+esc(pr.name)+'</b> <span class="muted">('+faNum(it.c||0)+' قطعه در BOM)</span><span class="aggw-grp">📁 '+esc(grp)+'</span><span class="aggw-picked" data-pick-picked style="display:'+(picked?'':'none')+'">✓ اضافه شده</span></button></span></div>';
+      if(open)html+=kidHtml;
+    });
+    return html;
+  }
+  var body=renderKids(projectPickItems('id'),0,[]);
+  return {html:body,visible:visibleCount};
+}
+
+/* ---- shortage views (v3.8.43) ----
+   One underlying shortage, four groupings. Overall = aggregated per
+   part (aggData). By project allocates the available stock to the
+   projects in order, so the per-project shortages sum exactly to the
+   overall shortage. By supplier / by category group the overall rows,
+   so their sums reconcile too. Manual (unregistered) rows are short
+   in full in every view. */
+var AGG_LAST_SUP={};
+function aggLastSuppliers(rows){
+  var missing=[];
+  (rows||[]).forEach(function(r){if(r.partId&&!(r.partId in AGG_LAST_SUP))missing.push(r.partId);});
+  if(missing.length){
+    try{
+      var resp=apiJSON('GET','/api/parts/last-suppliers?ids='+encodeURIComponent(missing.join(',')));
+      var map=(resp&&resp.status===200&&resp.body&&resp.body.suppliers)||{};
+      missing.forEach(function(id){AGG_LAST_SUP[id]=map[id]||'';});
+    }catch(e){missing.forEach(function(id){AGG_LAST_SUP[id]='';});}
+  }
+  return AGG_LAST_SUP;
+}
+function aggRowSupplier(r){
+  if(r.manual)return 'بدون تامین‌کننده';
+  var sup=AGG_LAST_SUP[r.partId];
+  if(sup)return sup;
+  var p=prjPart(r.partId);
+  return (p&&String(p.source||'').trim())||'بدون تامین‌کننده';
+}
+function aggRowCategory(r){
+  if(r.manual)return 'ثبت‌نشده در انبار';
+  var p=prjPart(r.partId);
+  return (p&&p.locationId)?pathOf(p.locationId):'بدون گروه';
+}
+function aggShortBaseRows(a){
+  var data=aggData(a);
+  aggLastSuppliers(data.rows);
+  var rows=data.rows.filter(function(r){return !r.ok;}).map(function(r){
+    return Object.assign({},r,{manual:false,supplier:aggRowSupplier(r),category:aggRowCategory(r)});
+  });
+  data.manual.forEach(function(m){
+    rows.push({partId:'',code:'—',name:m.name,value:m.value||'',unit:m.unit||'عدد',
+      need:m.need,stock:0,short:m.need,ok:false,projects:m.projects||[],attrs:{},note:'',
+      manual:true,supplier:'بدون تامین‌کننده',category:'ثبت‌نشده در انبار'});
+  });
+  return rows;
+}
+var AGG_SHORT_VIEWS=[
+  {key:'overall',label:'کسری کلی'},
+  {key:'project',label:'بر اساس پروژه'},
+  {key:'supplier',label:'بر اساس آخرین تامین‌کننده'},
+  {key:'category',label:'بر اساس دسته‌بندی انبار'}
+];
+function aggShortViewLabel(mode){
+  var v=AGG_SHORT_VIEWS.find(function(x){return x.key===mode;});
+  return v?v.label:'کسری کلی';
+}
+function aggShortGrouped(a,mode){
+  var base=aggShortBaseRows(a);
+  var groups=[];
+  if(mode==='project'){
+    var byPrj={},order=[];
+    (a.items||[]).forEach(function(it){
+      var pr=prjById(it.prjId);
+      byPrj[it.prjId]={label:pr?pr.name:'پروژه حذف‌شده',prjId:it.prjId,rows:[]};
+      order.push(it.prjId);
+    });
+    base.forEach(function(r){
+      var pool=r.stock||0;
+      (r.projects||[]).forEach(function(pe){
+        var alloc=Math.min(pool,pe.need);pool-=alloc;
+        var sh=pe.need-alloc;
+        if(sh<=0)return;
+        var g=byPrj[pe.prjId];
+        if(!g){g=byPrj[pe.prjId]={label:pe.name,prjId:pe.prjId,rows:[]};order.push(pe.prjId);}
+        g.rows.push(Object.assign({},r,{need:pe.need,stock:alloc,short:sh,projects:[pe]}));
+      });
+    });
+    order.forEach(function(id){if(byPrj[id].rows.length)groups.push(byPrj[id]);});
+  }else if(mode==='supplier'||mode==='category'){
+    var byKey={};
+    base.forEach(function(r){
+      var k=mode==='supplier'?r.supplier:r.category;
+      if(!byKey[k])byKey[k]={label:k,rows:[]};
+      byKey[k].rows.push(r);
+    });
+    groups=Object.values(byKey).sort(function(x,y){
+      var xu=/^بدون/.test(x.label)?1:0,yu=/^بدون/.test(y.label)?1:0;
+      if(xu!==yu)return xu-yu;
+      return String(x.label).localeCompare(String(y.label),'fa',{numeric:true});
+    });
+  }else{
+    groups=[{label:'',rows:base}];
+  }
+  groups.forEach(function(g){g.totalShort=g.rows.reduce(function(s,r){return s+(r.short||0);},0);});
+  return {groups:groups,totalShort:groups.reduce(function(s,g){return s+g.totalShort;},0),base:base};
+}
+function aggShortCols(base){
+  var cols=AGG_COLS.slice();
+  attrKeysOf(base||[]).forEach(function(k){cols.push({key:'attr:'+k,label:k,attr:true});});
+  return cols;
+}
+function aggShortCell(r,c){
+  if(c.attr)return esc((r.attrs&&r.attrs[c.key.slice(5)])||'—');
+  switch(c.key){
+    case 'code':return '<b>'+esc(r.code)+'</b>';
+    case 'name':return esc(r.name)+(r.manual?' <span class="badge">ثبت‌نشده</span>':'');
+    case 'value':return esc(r.value||'—');
+    case 'need':return '<span class="rpt-need">'+faNum(r.need)+'</span>';
+    case 'stock':return faNum(r.stock);
+    case 'short':return '<b style="color:var(--red)">'+faNum(r.short)+'</b>';
+    case 'subs':return r.manual?'—':(subsHintHTML(r.partId)||'—');
+    case 'supplier':return esc(r.supplier||'—');
+    case 'category':return esc(r.category||'—');
+    case 'projects':return aggProjectsText(r,5);
+    case 'note':return esc(r.note||'—');
+  }
+  return '—';
+}
+function aggShortPlain(r,c){
+  if(c.attr)return (r.attrs&&r.attrs[c.key.slice(5)])||'';
+  switch(c.key){
+    case 'code':return r.code;case 'name':return r.name;case 'value':return r.value||'';
+    case 'need':return r.need;case 'stock':return r.stock;case 'short':return r.short;
+    case 'subs':return r.manual?'—':(subsHintText(r.partId)||'—');
+    case 'supplier':return r.supplier||'';case 'category':return r.category||'';
+    case 'projects':return aggProjectsPlain(r,10);case 'note':return r.note||'';
+  }
+  return '';
+}
+function aggShortTable(a,mode){
+  var grouped=aggShortGrouped(a,mode);
+  var cols=aggShortCols(grouped.base);
+  var vis=cols.filter(function(c){return c.fixed||lmVis('agg-short',c.key);});
+  var h='<table class="grid" data-col-list="agg-short"><thead><tr><th class="rownum">ردیف</th><th></th>';
+  vis.forEach(function(c){h+='<th data-col-key="'+esc(c.key)+'"'+(c.num?' class="num"':'')+'>'+esc(c.label)+'</th>';});
+  h+='</tr></thead><tbody>';
+  var ri=0;
+  grouped.groups.forEach(function(g){
+    if(mode!=='overall'){
+      h+='<tr class="agg-group-row no-rownum"><td colspan="'+(vis.length+2)+'">'+esc(g.label)
+        +' <span class="muted">('+faNum(g.rows.length)+' قطعه)</span>'
+        +'<span class="agg-group-total">مجموع کسری: '+faNum(g.totalShort)+'</span></td></tr>';
+    }
+    g.rows.forEach(function(r){
+      ri++;
+      h+='<tr><td class="rownum">'+faNum(ri)+'</td><td><span class="dot short"></span></td>';
+      vis.forEach(function(c){h+='<td'+(c.num?' class="num"':'')+'>'+aggShortCell(r,c)+'</td>';});
+      h+='</tr>';
+    });
+  });
+  if(!ri)h+='<tr><td colspan="'+(vis.length+2)+'"><div class="hist-empty">کسری وجود ندارد — موجودی انبار پاسخگوی نیاز است</div></td></tr>';
+  return h+'</tbody></table>';
+}
+function aggShortExport(id){
+  var a=aggById(id);if(!a)return;
+  var mode=(LISTMODAL&&LISTMODAL.shortView)||'overall';
+  var grouped=aggShortGrouped(a,mode);
+  var cols=aggShortCols(grouped.base).filter(function(c){return c.fixed||lmVis('agg-short',c.key);});
+  var rows=[];
+  grouped.groups.forEach(function(g){
+    if(mode!=='overall'){
+      var grow=cols.map(function(){return '';});
+      grow[0]=g.label;grow[1]=g.rows.length+' قطعه';
+      var si=cols.findIndex(function(c){return c.key==='short';});
+      if(si>=0)grow[si]=g.totalShort;
+      rows.push(grow);
+    }
+    g.rows.forEach(function(r){rows.push(cols.map(function(c){return aggShortPlain(r,c);}));});
+  });
+  lmXlsx([['سفارش تجمیعی',a.code],['نمایش کسری',aggShortViewLabel(mode)],
+          ['مجموع کسری',grouped.totalShort],['تاریخ خروجی',fmtTime(serverNowISO())]],
+    cols.map(function(c){return c.label;}),rows,
+    'کسری-'+aggShortViewLabel(mode).replace(/\s+/g,'-')+'-'+lmSafeFile(a.code)+'.xlsx');
+}
+function aggShortSetView(mode){
+  if(!LISTMODAL||LISTMODAL.type!=='agg-short')return;
+  var a=aggById(LISTMODAL.arg);if(!a)return;
+  LISTMODAL.shortView=mode;
+  LISTMODAL.table=aggShortTable(a,mode);
+  LISTMODAL.columns=aggShortCols(aggShortBaseRows(a));
+  LISTMODAL.sub='لیست خرید — نمایش: '+aggShortViewLabel(mode)+'. خروجی اکسل دقیقاً همین نمایش و ستون‌های قابل مشاهده است.';
+  lmRender();
+}
+
 
 /* ---- wizard: add projects one by one through a picker menu (v37) ---- */
 var AGGWIZ=null;
 function openAggOrderWizard(){
   if(!ui.editMode||!permProjectOrders()){toast('ثبت سفارش تجمیعی نیازمند دسترسی سفارش‌گذاری پروژه‌هاست','warn');return;}
-  AGGWIZ={sel:{},step:1,q:'',grp:'',code:aggNextCode(),customer:'',date:'',note:''};
+  AGGWIZ={sel:{},step:1,q:'',grp:'',code:aggNextCode(),customer:'',date:'',note:'',expanded:{}};
   _MODAL.dirty=false;
   aggWizRender();
 }
@@ -12252,7 +12573,7 @@ function aggWizSelListHTML(){
   return ids.map(function(id){
     var pr=prjById(id);if(!pr)return '';
     var n=prjItemsOf(id).length;
-    return '<div class="aggw-prj" data-sel-prj="'+id+'"><label><b>'+esc(pbsProjectPath(id))+'</b> <span class="muted">('+faNum(n)+' قطعه در BOM)</span></label><span class="aggw-qty-wrap"><label>تعداد تولید</label><input type="text" inputmode="numeric" class="aggw-qty" min="1" value="'+AGGWIZ.sel[id]+'" onchange="aggWizSetQty(\''+id+'\',this.value)"></span><button class="danger" title="حذف از سفارش" onclick="aggWizRemovePrj(\''+id+'\')">✕</button></div>';
+    return '<div class="aggw-prj" data-sel-prj="'+id+'"><label>'+aggPrjTreeCellHTML(id,'<b>'+esc(pr.name)+'</b>')+' <span class="muted">('+faNum(n)+' قطعه در BOM)</span></label><span class="aggw-qty-wrap"><label>تعداد تولید</label><input type="text" inputmode="numeric" class="aggw-qty" min="1" value="'+AGGWIZ.sel[id]+'" onchange="aggWizSetQty(\''+id+'\',this.value)"></span><button class="danger" title="حذف از سفارش" onclick="aggWizRemovePrj(\''+id+'\')">✕</button></div>';
   }).join('');
 }
 function aggWizSummaryHTML(){
@@ -12293,23 +12614,10 @@ function aggWizGrpFilterOptionsSafe(){
   try{return aggWizGrpFilterOptions();}
   catch(e){return '<option value="">همهٔ گروه‌ها</option><option value="__none">بدون گروه</option>';}
 }
-function aggWizListRow(pr){
-  var n=prjItemsOf(pr.id).length;
-  var grp=prjGroupName(pr.groupId)||'بدون گروه';
-  /* v67 — show the full PBS path, so same-named projects are
-     distinguishable; the search key is the path too. */
-  var path=pbsProjectPath(pr.id);
-  return '<div class="aggw-list-prj" data-list-prj="'+pr.id+'" data-grp="'+(pr.groupId||'')+'" data-name="'+esc(path)+'"><button data-pick-btn="'+pr.id+'" onclick="aggWizAddPrj(\''+pr.id+'\')"><b>'+esc(path)+'</b> <span class="muted">('+faNum(n)+' قطعه در BOM)</span><span class="aggw-grp">📁 '+esc(grp)+'</span><span class="aggw-picked" data-pick-picked style="display:none">✓ اضافه شده</span></button></div>';
-}
 function aggWizListHTML(){
-  /* The project list itself: one flat loop over state.projects, sorted by
-     name. No group-tree walk here — a broken group can never hide a project.
-     If building it fails for any reason, fall back to a plain <select>
-     (the edit modal's pattern) instead of leaving a blank panel. */
   try{
-    var rows=state.projects.slice().sort(function(a,b){return String(pbsProjectPath(a.id)).localeCompare(String(pbsProjectPath(b.id)),'fa',{numeric:true});}).map(function(pr){return aggWizListRow(pr);}).join('');
-    if(!rows)return '<div class="aggw-list" id="aggwList"><div class="muted" style="padding:12px 4px">هنوز پروژه‌ای ثبت نشده است.</div></div>';
-    return '<div class="aggw-list" id="aggwList">'+rows+'</div>';
+    if(!state.projects.length)return '<div class="aggw-list" id="aggwList"><div class="muted" style="padding:12px 4px">هنوز پروژه‌ای ثبت نشده است.</div></div>';
+    return '<div class="aggw-list" id="aggwList">'+aggTreeListHTML('wiz').html+'</div>';
   }catch(e){
     var opts=state.projects.map(function(pr){return '<option value="'+pr.id+'">'+esc(pbsProjectPath(pr.id))+'</option>';}).join('');
     return '<div class="aggw-list" id="aggwList"><div class="muted" style="padding:6px 0">نمایش فهرست ممکن نشد ('+esc(String(e&&e.message||e))+') — از فهرست زیر انتخاب کن:</div><div style="display:flex;gap:8px"><select id="aggw-fallback-prj" style="flex:1">'+opts+'</select><button onclick="aggWizAddPrj(document.getElementById(\'aggw-fallback-prj\').value)">＋ افزودن</button></div></div>';
@@ -12328,33 +12636,15 @@ function aggWizSearchInput(){
   aggWizApplyFilter();
 }
 function aggWizApplyFilter(){
-  /* Show/hide list rows by the search text and the group filter; update the
-     visible count. Never re-renders the modal, so the search keeps focus. */
-  var list=document.getElementById('aggwList');if(!list)return;
-  var qEl=document.getElementById('aggWizFilter');var q=qEl?qEl.value.trim():'';AGGWIZ.q=q;
-  var gEl=document.getElementById('aggWizGrpFilter');var gid=gEl?gEl.value:'';AGGWIZ.grp=gid;
-  var ids=null;
-  if(gid&&gid!=='__none')ids=new Set([gid].concat(descendantsPG(gid)));
-  var groups=state.prjGroups||[];
-  var visible=0,total=0;
-  var qn=aggWizNorm(q);
-  list.querySelectorAll('.aggw-list-prj').forEach(function(row){
-    total++;
-    var name=row.getAttribute('data-name')||'';
-    var grp=row.getAttribute('data-grp')||'';
-    var okQ=!qn||aggWizNorm(name).indexOf(qn)>-1;
-    var okG=true;
-    if(gid==='__none')okG=!grp||!groups.some(function(x){return x.id===grp;});
-    else if(gid)okG=ids.has(grp);
-    var show=okQ&&okG;
-    row.style.display=show?'':'none';
-    if(show)visible++;
-  });
-  var c=document.getElementById('aggw-count');if(c)c.textContent=faNum(visible)+' از '+faNum(total)+' پروژه';
-  /* An empty result hides the bordered box itself (it is not shown empty);
-     the no-projects-at-all message inside the box stays as it is. */
+  var list=document.getElementById('aggwList');if(!list||!AGGWIZ)return;
+  var qEl=document.getElementById('aggWizFilter');AGGWIZ.q=qEl?qEl.value.trim():'';
+  var gEl=document.getElementById('aggWizGrpFilter');AGGWIZ.grp=gEl?gEl.value:'';
+  var res=aggTreeListHTML('wiz');
+  list.innerHTML=res.html;
+  var total=state.projects.length;
+  var c=document.getElementById('aggw-count');if(c)c.textContent=faNum(res.visible)+' از '+faNum(total)+' پروژه';
   var nm=document.getElementById('aggw-no-match');
-  if(total>0&&visible===0){list.style.display='none';if(nm)nm.style.display='';}
+  if(total>0&&res.visible===0){list.style.display='none';if(nm)nm.style.display='';}
   else{list.style.display='';if(nm)nm.style.display='none';}
 }
 function aggWizReadStep2(){
@@ -12392,6 +12682,7 @@ function aggWizRender(){
     var shortRows=data.rows.filter(function(r){return !r.ok;});
     body+='<div class="feas-top"><div class="rpt-summary"><span class="rpt-chip ok"><span class="dot"></span>موجود: <b>'+faNum(data.okCount)+'</b></span><span class="rpt-chip short"><span class="dot"></span>کسری: <b>'+faNum(data.shortCount)+'</b></span><span class="rpt-chip"><span class="dot"></span>قطعات یکتا: <b>'+faNum(data.rows.length)+'</b></span><span class="rpt-chip"><span class="dot"></span>مجموع نیاز: <b>'+faNum(data.totalNeed)+'</b></span></div></div>';
     body+='<div class="aggw-fields"><label>کد سفارش تجمیعی <span class="req">*</span></label><input id="aggw-code" type="text" value="'+esc(AGGWIZ.code)+'" autocomplete="off"><label>مشتری (اختیاری)</label><input id="aggw-customer" type="text" value="'+esc(AGGWIZ.customer)+'" autocomplete="off"><label>تاریخ تحویل (شمسی)</label>'+jalaliDatePickers('aggw',AGGWIZ.date)+'<label>یادداشت (اختیاری)</label><textarea id="aggw-note" style="min-height:70px">'+esc(AGGWIZ.note||'')+'</textarea></div>';
+    body+='<div style="display:flex;justify-content:flex-end;margin-bottom:6px">'+aggColsButton(data)+'</div>';
     body+='<div class="rpt-sub"><span class="dot" style="background:var(--green)"></span>موجود<span class="cnt"><b>'+faNum(okRows.length)+'</b><span class="w">قطعه</span></span></div><div class="rpt-table">'+aggTable(okRows)+'</div>';
     body+='<div class="rpt-sub"><span class="dot" style="background:var(--red)"></span>کسری<span class="cnt"><b>'+faNum(shortRows.length)+'</b><span class="w">قطعه</span></span></div><div class="rpt-table">'+aggTable(shortRows)+'</div>';
     body+=aggManualHTML(data.manual);
@@ -12456,13 +12747,22 @@ function renderAggOrders(){
   var canOrd=ui.editMode&&permProjectOrders();
   var h='<div class="rpt-hero"><div class="info"><div class="t">📦 سفارش‌های تجمیعی</div><div class="s">تولید چند پروژه با هم — نیاز قطعات تجمیع می‌شود و لیست کسری، لیست خرید است.</div></div><span class="cnt"><b>'+faNum(rows.length)+'</b><span class="w">سفارش</span></span>'+(canOrd?'<button class="primary" onclick="openAggOrderWizard()">＋ سفارش تجمیعی جدید</button>':'')+'</div>';
   if(!rows.length){h+='<div class="empty"><div class="big">📦</div>هنوز سفارش تجمیعی ثبت نشده است'+(canOrd?' — با دکمه‌ی «سفارش تجمیعی جدید» شروع کن':'')+'</div>';view.innerHTML=h;scheduleStickyListOffset();return;}
-  h+='<table class="grid" data-col-list="aggord"><thead><tr><th data-col-key="agg-code">کد سفارش</th><th data-col-key="agg-status">وضعیت</th><th data-col-key="agg-prjs">پروژه‌ها</th><th class="num" data-col-key="agg-qty">تعداد کل</th><th class="num" data-col-key="agg-prog">پیشرفت</th><th class="num" data-col-key="agg-short">کسری</th><th data-col-key="agg-customer">مشتری</th><th data-col-key="agg-date">تاریخ</th></tr></thead><tbody>';
+  var aggOrdCols=[{key:'agg-code',label:'کد سفارش'},{key:'agg-status',label:'وضعیت'},{key:'agg-prjs',label:'پروژه‌ها'},{key:'agg-qty',label:'تعداد کل',num:true},{key:'agg-prog',label:'پیشرفت',num:true},{key:'agg-short',label:'کسری',num:true},{key:'agg-customer',label:'مشتری'},{key:'agg-date',label:'تاریخ'}];
+  var aggOrdVis=inlineVisCols('aggord',aggOrdCols);
+  h+='<div style="display:flex;justify-content:flex-end;margin-bottom:6px">'+inlineColsButton('aggord',aggOrdCols)+'</div>';
+  h+='<table class="grid" data-col-list="aggord"><thead><tr>'+aggOrdVis.map(function(c){return '<th data-col-key="'+c.key+'"'+(c.num?' class="num"':'')+'>'+c.label+'</th>';}).join('')+'</tr></thead><tbody>';
   rows.forEach(function(a){
     var d=aggData(a);
     var prog=aggProgress(a);
     var totQty=a.items.reduce(function(s,it){return s+Math.max(1,parseInt(it.qty,10)||1);},0);
     var prjNames=a.items.map(function(it){var p=prjById(it.prjId);return p?p.name+' ×'+faNum(it.qty):'—';}).join('، ');
-    h+='<tr style="cursor:pointer" onclick="openAggOrderPage(\''+a.id+'\')"><td><b>'+esc(a.code)+'</b></td><td>'+aggStatusBadge(a)+'</td><td class="po-prj" title="'+esc(prjNames)+'">'+faNum(a.items.length)+' پروژه</td><td class="num">'+faNum(totQty)+'</td><td class="num">'+faNum(prog.done)+' از '+faNum(prog.total)+'</td><td class="num">'+(d.shortCount?'<b style="color:var(--red)">'+faNum(d.shortCount)+'</b>':'—')+'</td><td class="po-cust">'+(a.customer?esc(a.customer):'<span style="color:var(--muted)">بدون مشتری</span>')+'</td><td>'+(isoToJalali(String(a.date||'').slice(0,10))||'—')+'</td></tr>';
+    var cell={'agg-code':'<b>'+esc(a.code)+'</b>','agg-status':aggStatusBadge(a),
+      'agg-prjs':'<span title="'+esc(prjNames)+'">'+faNum(a.items.length)+' پروژه</span>',
+      'agg-qty':faNum(totQty),'agg-prog':faNum(prog.done)+' از '+faNum(prog.total),
+      'agg-short':(d.shortCount?'<b style="color:var(--red)">'+faNum(d.shortCount)+'</b>':'—'),
+      'agg-customer':(a.customer?esc(a.customer):'<span style="color:var(--muted)">بدون مشتری</span>'),
+      'agg-date':(isoToJalali(String(a.date||'').slice(0,10))||'—')};
+    h+='<tr style="cursor:pointer" onclick="openAggOrderPage(\''+a.id+'\')">'+aggOrdVis.map(function(c){return '<td'+(c.num?' class="num"':'')+'>'+cell[c.key]+'</td>';}).join('')+'</tr>';
   });
   h+='</tbody></table>';
   view.innerHTML=h;
@@ -12509,23 +12809,24 @@ function renderAggOrderPage(){
   if(a.status==='wait'&&allDone)h+='<div class="prj-use"><div class="t"><span class="dot" style="background:var(--green)"></span>آمادهٔ تکمیل</div><div class="prj-use-list"><div class="hist-empty">✅ تولید همهٔ پروژه‌ها تکمیل شده است — با دکمهٔ «تکمیل سفارش» سفارش را ببند.</div></div></div>';
   h+='<div class="rpt-summary"><span class="rpt-chip ok"><span class="dot"></span>موجود: <b>'+faNum(data.okCount)+'</b></span><span class="rpt-chip short"><span class="dot"></span>کسری: <b>'+faNum(data.shortCount)+'</b></span>'+(data.manual.length?'<span class="rpt-chip manual"><span class="dot"></span>ثبت‌نشده: <b>'+faNum(data.manual.length)+'</b></span>':'')+'<span class="rpt-chip"><span class="dot"></span>مجموع نیاز: <b>'+faNum(data.totalNeed)+'</b></span><span class="rpt-chip short"><span class="dot"></span>مجموع کسری: <b>'+faNum(data.totalShort)+'</b></span></div>';
   h+='<div class="prj-use"><div class="t"><span class="dot" style="background:var(--violet)"></span>پروژه‌ها<span class="cnt"><b>'+faNum(a.items.length)+'</b><span class="w">پروژه</span></span><span class="rpt-chip" style="margin-right:auto">پیشرفت تولید: <b>'+faNum(prog.done)+' از '+faNum(prog.total)+'</b></span></div><div class="prj-use-list">';
-  h+='<div class="rpt-table"><table class="grid" data-col-list="aggord-prj"><thead><tr><th>پروژه</th><th class="num">تعداد سفارش</th><th class="num">تکمیل‌شده</th><th class="num">باقی‌مانده</th><th>وضعیت</th>'+(canOrd&&!closed?'<th class="num">عملیات</th>':'')+'</tr></thead><tbody>';
+  var aggPrjCols=[{key:'prj',label:'پروژه'},{key:'qty',label:'تعداد سفارش',num:true},{key:'done',label:'تکمیل‌شده',num:true},{key:'left',label:'باقی‌مانده',num:true},{key:'status',label:'وضعیت'}];
+  if(canOrd&&!closed)aggPrjCols.push({key:'ops',label:'عملیات',num:true});
+  var aggPrjVis=inlineVisCols('aggord-prj',aggPrjCols);
+  h+='<div style="display:flex;justify-content:flex-end;margin-bottom:6px">'+inlineColsButton('aggord-prj',aggPrjCols)+'</div>';
+  h+='<div class="rpt-table"><table class="grid" data-col-list="aggord-prj"><thead><tr>'+aggPrjVis.map(function(c){return '<th data-col-key="'+c.key+'"'+(c.num?' class="num"':'')+'>'+c.label+'</th>';}).join('')+'</tr></thead><tbody>';
   a.items.forEach(function(it){
     var p=prjById(it.prjId);
     var q=Math.max(1,parseInt(it.qty,10)||1);
     var d=Math.max(0,Math.min(parseInt(it.done,10)||0,q));
     var st=d>=q?'<span class="st-badge st-done">تکمیل شده</span>':(d>0?'<span class="st-badge st-wait">در حال تولید</span>':'<span class="st-badge">شروع نشده</span>');
-    h+='<tr><td>'+(p?('<a href="#" onclick="openProject(\''+it.prjId+'\');return false">'+esc(p.name)+'</a>'):'<span style="color:var(--red)">پروژه حذف‌شده</span>')+'</td><td class="num"><b>'+faNum(q)+'</b></td><td class="num">';
+    var doneCell;
     if(canOrd&&!closed){
-      h+='<span class="agg-done-step"><button onclick="aggSetDone(\''+a.id+'\',\''+it.prjId+'\','+(d-1)+')" '+(d<=0?'disabled':'')+'>−</button><b>'+faNum(d)+'</b><button onclick="aggSetDone(\''+a.id+'\',\''+it.prjId+'\','+(d+1)+')" '+(d>=q?'disabled':'')+'>＋</button></span>';
-    }else{
-      h+='<b>'+faNum(d)+'</b>';
-    }
-    h+='</td><td class="num">'+faNum(q-d)+'</td><td>'+st+'</td>';
-    if(canOrd&&!closed){
-      h+='<td class="num">'+(d<q?'<button onclick="aggSetDone(\''+a.id+'\',\''+it.prjId+'\','+q+')">✓ تکمیل این پروژه</button>':'<span style="color:var(--muted)">—</span>')+'</td>';
-    }
-    h+='</tr>';
+      doneCell='<span class="agg-done-step"><button onclick="aggSetDone(\''+a.id+'\',\''+it.prjId+'\','+(d-1)+')" '+(d<=0?'disabled':'')+'>−</button><b>'+faNum(d)+'</b><button onclick="aggSetDone(\''+a.id+'\',\''+it.prjId+'\','+(d+1)+')" '+(d>=q?'disabled':'')+'>＋</button></span>';
+    }else{doneCell='<b>'+faNum(d)+'</b>';}
+    var prjCell=p?aggPrjTreeCellHTML(it.prjId,'<a href="#" onclick="openProject(\''+it.prjId+'\');return false">'+esc(p.name)+'</a>'):'<span style="color:var(--red)">پروژه حذف‌شده</span>';
+    var opsCell=(d<q?'<button onclick="aggSetDone(\''+a.id+'\',\''+it.prjId+'\','+q+')">✓ تکمیل این پروژه</button>':'<span style="color:var(--muted)">—</span>');
+    var cells={prj:prjCell,qty:'<b>'+faNum(q)+'</b>',done:doneCell,left:faNum(q-d),status:st,ops:opsCell};
+    h+='<tr>'+aggPrjVis.map(function(c){return '<td'+(c.num?' class="num"':'')+'>'+cells[c.key]+'</td>';}).join('')+'</tr>';
   });
   h+='</tbody></table></div></div></div>';
   h+='<div class="rpt-hero"><div class="info"><div class="t">📑 لیست‌های سفارش تجمیعی</div><div class="s">هر لیست در پنجره‌ای جدا باز می‌شود؛ تنظیم ستون‌ها و خروجی اکسل مانند سایر لیست‌هاست.</div></div></div>';
@@ -12636,7 +12937,7 @@ function editAggOrderModal(id){
   _MODAL.dirty=false;
   var rows=a.items.map(function(it){
     var p=prjById(it.prjId);
-    return '<div class="aggw-prj"><label><b>'+esc(p?p.name:'پروژه حذف‌شده')+'</b></label><span class="aggw-qty-wrap"><label>تعداد تولید</label><input type="text" inputmode="numeric" class="aggw-qty" min="1" value="'+Math.max(1,parseInt(it.qty,10)||1)+'" data-edit-qty="'+it.prjId+'"></span><button class="danger" onclick="aggEditRemovePrj(this,\''+it.prjId+'\')">✕</button></div>';
+    return '<div class="aggw-prj"><label>'+(p?aggPrjTreeCellHTML(it.prjId,'<b>'+esc(p.name)+'</b>'):'<b>پروژه حذف‌شده</b>')+'</label><span class="aggw-qty-wrap"><label>تعداد تولید</label><input type="text" inputmode="numeric" class="aggw-qty" min="1" value="'+Math.max(1,parseInt(it.qty,10)||1)+'" data-edit-qty="'+it.prjId+'"></span><button class="danger" onclick="aggEditRemovePrj(this,\''+it.prjId+'\')">✕</button></div>';
   }).join('');
   var addable=state.projects.filter(function(pr){return !a.items.some(function(it){return it.prjId===pr.id;});});
   AGE_EDIT_ADDABLE=addable.slice();
@@ -12685,14 +12986,10 @@ function ageProjectGroupPath(pr){
   return prjGroupPath(pr.groupId)||'بدون گروه';
 }
 function agePickerListHTML(list){
-  var el=document.getElementById('age-pick-filter');
-  var q=aggWizNorm(el?el.value:'');
   if(!(list||[]).length)return '<div class="muted" style="padding:12px 4px">همهٔ پروژه‌ها به این سفارش اضافه شده‌اند.</div>';
-  var rows=(list||[]).filter(function(pr){return !q||aggWizNorm(String(pr.name||'')+' '+ageProjectGroupPath(pr)).indexOf(q)>-1;});
-  if(!rows.length)return '<div class="muted" style="padding:12px 4px">پروژه‌ای با این جستجو پیدا نشد</div>';
-  return rows.slice().sort(faCmp).map(function(pr){
-    return '<div class="aggw-list-prj" data-age-prj="'+pr.id+'"><button data-age-pick="'+pr.id+'" onclick="aggEditAddPrj(\''+pr.id+'\')"><b>'+esc(pr.name)+'</b> <span class="aggw-grp">📁 '+esc(ageProjectGroupPath(pr))+'</span><span class="aggw-picked">＋ اضافه کن</span></button></div>';
-  }).join('');
+  var res=aggTreeListHTML('edit');
+  if(!res.visible)return '<div class="muted" style="padding:12px 4px">پروژه‌ای با این جستجو پیدا نشد</div>';
+  return res.html;
 }
 function agePickerFilter(){
   var list=document.getElementById('age-pick-list');
@@ -12715,7 +13012,7 @@ function aggEditAddPrj(id){
   _MODAL.dirty=true;
   var div=document.createElement('div');
   div.className='aggw-prj';
-  div.innerHTML='<label><b>'+esc(pr.name)+'</b> <span class="muted">('+esc(ageProjectGroupPath(pr))+')</span></label><span class="aggw-qty-wrap"><label>تعداد تولید</label><input type="text" inputmode="numeric" class="aggw-qty" min="1" value="1" data-edit-qty="'+pr.id+'"></span><button class="danger" onclick="aggEditRemovePrj(this,\''+pr.id+'\')">✕</button>';
+  div.innerHTML='<label>'+aggPrjTreeCellHTML(pr.id,'<b>'+esc(pr.name)+'</b>')+'</label><span class="aggw-qty-wrap"><label>تعداد تولید</label><input type="text" inputmode="numeric" class="aggw-qty" min="1" value="1" data-edit-qty="'+pr.id+'"></span><button class="danger" onclick="aggEditRemovePrj(this,\''+pr.id+'\')">✕</button>';
   tree.appendChild(div);
   var qtyInp=div.querySelector('input[data-edit-qty]');
   if(qtyInp){qtyInp.addEventListener('input',function(){_MODAL.dirty=true;});qtyInp.addEventListener('change',function(){_MODAL.dirty=true;});}
@@ -12869,15 +13166,23 @@ function renderProjects(){
      ROOT rows only (above); children keep their tree order. fresh marks
      rows the last expand toggle just revealed, for the enter animation. */
   const rows=[];
-  const walk=function(pr,depth,fresh){
-    rows.push({pr:pr,depth:depth,fresh:fresh});
+  /* v3.8.43 — connector guides: each row knows, per ancestor level,
+     whether that ancestor has more siblings below (line continues)
+     and whether it is the last of its own siblings (elbow ends). */
+  const walk=function(pr,depth,fresh,guides,isLast){
+    rows.push({pr:pr,depth:depth,fresh:fresh,guides:guides,isLast:isLast});
     const open=prjIsExpanded(pr.id)||(ui.search&&prjHasSearchDesc(pr.id));
-    if(open)pbsTreeChildren(pr.id).forEach(function(c){
-      if(ui.search&&!prjSearchMatch(c)&&!prjHasSearchDesc(c.id))return;
-      walk(c,depth+1,fresh||!!prjJustExpanded[pr.id]);
-    });
+    if(open){
+      var kids=pbsTreeChildren(pr.id).filter(function(c){
+        return !ui.search||prjSearchMatch(c)||prjHasSearchDesc(c.id);
+      });
+      kids.forEach(function(c,idx){
+        walk(c,depth+1,fresh||!!prjJustExpanded[pr.id],
+             guides.concat([!isLast]),idx===kids.length-1);
+      });
+    }
   };
-  prjs.forEach(function(pr){walk(pr,0,false);});
+  prjs.forEach(function(pr,idx){walk(pr,0,false,[],idx===prjs.length-1);});
   prjJustExpanded={};
   function prjRowHTML(row){
     const pr=row.pr;const depth=row.depth;
@@ -12885,7 +13190,9 @@ function renderProjects(){
     const hasKids=pbsTreeChildren(pr.id).length>0;
     const open=prjIsExpanded(pr.id)||(ui.search&&prjHasSearchDesc(pr.id));
     const arrowBtn=hasKids?`<button type="button" class="prj-tree-arrow${open?' open':''}" data-prj-arrow="${pr.id}" title="${open?'بستن شاخه':'باز کردن شاخه'}" onclick="event.stopPropagation();prjToggleExpand('${pr.id}')"><span class="prj-arrow-ico">◀</span></button>`:'';
-    let r=`<tr class="${depth>0?'prj-child-row':''}${row.fresh?' prj-row-in':''}" data-prj-tree-id="${pr.id}" style="cursor:pointer" onclick="openProject('${pr.id}')"><td class="project-name"${depth>0?` style="text-align:right;padding-right:${depth*26}px"`:''}>${arrowBtn}${prjHasSubbranches(pr.id)?'<span class="prj-sub-ico">🗂️</span> ':''}<b>${esc(pr.name)}</b>${pbsPrjSubMark(pr)}</td><td class="num">${liveNum('prj:'+pr.id+':bomcount',n)}</td><td class="project-description">${esc(pr.description||'')}</td><td>${isoToJalali(String(pr.createdAt).slice(0,10))||'—'}</td>`;
+    const guides=depth>0?treeGuidesHTML(row.guides,row.isLast):'';
+    const nameCell=`<td class="project-name"><span class="prj-tree-cell">${guides}<span class="prj-arrow-slot">${arrowBtn}</span><span class="prj-folder-ico">${hasKids?'🗂️':'📁'}</span><span class="prj-tree-name"><b>${esc(pr.name)}</b>${pbsPrjSubMark(pr)}</span></span></td>`;
+    let r=`<tr class="${depth>0?'prj-child-row':''}${row.fresh?' prj-row-in':''}" data-prj-tree-id="${pr.id}" data-depth="${depth}" style="cursor:pointer" onclick="openProject('${pr.id}')">${nameCell}<td class="num">${liveNum('prj:'+pr.id+':bomcount',n)}</td><td class="project-description">${esc(pr.description||'')}</td><td>${isoToJalali(String(pr.createdAt).slice(0,10))||'—'}</td>`;
     if(canPrj)r+=`<td><div class="ops"><button onclick="event.stopPropagation();renameProjectModal('${pr.id}')">ویرایش</button><button class="danger" onclick="event.stopPropagation();askDeleteProject('${pr.id}')">حذف</button></div></td>`;
     return r+'</tr>';
   }
@@ -20280,7 +20587,7 @@ function importData(){
    kind of wide pop-up with a «ستونها» menu and a blue Export in Excel button.
    Column visibility is remembered per list in prefs.listVis. */
 if(!prefs.listVis||typeof prefs.listVis!=='object'||Array.isArray(prefs.listVis))prefs.listVis={};
-var LISTMODAL={type:'',title:'',sub:'',table:'',exportFn:'',arg:null,colsOpen:false};
+var LISTMODAL={type:'',title:'',sub:'',table:'',exportFn:'',arg:null,colsOpen:false,columns:null,shortView:'overall'};
 function lmVis(type,key){
   var m=prefs.listVis[type]||(prefs.listVis[type]={});
   return m[key]!==false;
@@ -20294,14 +20601,22 @@ function lmResetCols(){
   toast('ستون‌های این لیست به حالت پیش‌فرض برگشت','ok');
 }
 function lmColsHTML(){
-  var table=document.getElementById('lmTable');
-  var ths=table?Array.from(table.querySelectorAll('thead th')):[];
-  var out=[];
-  ths.forEach(function(th,i){
-    if(th.classList.contains('rownum'))return;
-    var label=String(th.textContent||'').trim();if(!label)return;
-    var key=th.getAttribute('data-col-key')||('c'+i);
-    out.push('<label class="cols-item"><input type="checkbox" '+(lmVis(LISTMODAL.type,key)?'checked':'')+' onchange="lmSetCol(\''+esc(jsStr(key))+'\',this.checked)"><span>'+esc(label)+'</span></label>');
+  /* v3.8.43 — columns come from the list definition stored at open
+     time (or parsed from the table markup), NOT only from the live
+     DOM: an empty list renders no <th>, which used to show
+     «ستونی برای نمایش وجود ندارد» and made the menu useless. */
+  var cols=LISTMODAL.columns;
+  if(!cols||!cols.length){
+    cols=[];
+    var tpl=document.createElement('template');tpl.innerHTML=LISTMODAL.table||'';
+    tpl.content.querySelectorAll('thead th').forEach(function(th,i){
+      if(th.classList.contains('rownum'))return;
+      var label=String(th.textContent||'').trim();if(!label)return;
+      cols.push({key:th.getAttribute('data-col-key')||('c'+i),label:label});
+    });
+  }
+  var out=cols.map(function(c){
+    return '<label class="cols-item"><input type="checkbox" '+(lmVis(LISTMODAL.type,c.key)?'checked':'')+' onchange="lmSetCol(\''+esc(jsStr(c.key))+'\',this.checked)"><span>'+esc(c.label)+'</span></label>';
   });
   return '<div class="cols-pop"><div class="cols-items">'+(out.join('')||'<span class="muted">ستونی برای نمایش وجود ندارد</span>')+'</div><button class="cols-reset" onclick="lmResetCols()">↺ بازنشانی به پیش‌فرض</button></div>';
 }
@@ -20319,12 +20634,20 @@ function lmApplyCols(){
     var key=th.getAttribute('data-col-key')||('c'+i);
     var hide=!lmVis(LISTMODAL.type,key);
     th.style.display=hide?'none':'';
-    trs.forEach(function(tr){var td=tr.children[i];if(td)td.style.display=hide?'none':'';});
+    trs.forEach(function(tr){if(tr.classList.contains('agg-group-row'))return;var td=tr.children[i];if(td)td.style.display=hide?'none':'';});
   });
+  var visCount=ths.filter(function(th){return th.style.display!=='none';}).length;
+  trs.forEach(function(tr){if(tr.classList.contains('agg-group-row')&&tr.children[0])tr.children[0].colSpan=Math.max(1,visCount);});
 }
 function lmRenderControls(){
   var c=document.getElementById('lmControls');if(!c)return;
-  c.innerHTML='<div class="feas-controls"><span style="margin-right:auto"></span><button class="primary" onclick="lmExport()">⬆ Export in Excel</button>'+lmColsButton()+'</div>';
+  var views='';
+  if(LISTMODAL.type==='agg-short'){
+    views='<span class="agg-short-views" role="tablist">'+AGG_SHORT_VIEWS.map(function(v){
+      return '<button type="button" role="tab" class="'+(LISTMODAL.shortView===v.key?'on':'')+'" onclick="aggShortSetView(\''+v.key+'\')">'+v.label+'</button>';
+    }).join('')+'</span>';
+  }
+  c.innerHTML='<div class="feas-controls">'+views+'<span style="margin-right:auto"></span><button class="primary" onclick="lmExport()">⬆ Export in Excel</button>'+lmColsButton()+'</div>';
   lmApplyCols();
 }
 function lmExport(){
@@ -20341,8 +20664,8 @@ function lmRender(){
   lmRenderControls();
   document.addEventListener('keydown',modalEsc);
 }
-function openListModal(type,title,table,exportFn,arg,sub){
-  LISTMODAL={type:type,title:title,sub:sub||'',table:table,exportFn:exportFn||'',arg:arg||null,colsOpen:false};
+function openListModal(type,title,table,exportFn,arg,sub,columns,extra){
+  LISTMODAL={type:type,title:title,sub:sub||'',table:table,exportFn:exportFn||'',arg:arg||null,colsOpen:false,columns:columns||null,shortView:(extra&&extra.shortView)||'overall'};
   _MODAL.dirty=false;lmRender();
 }
 function lmClose(){LISTMODAL.colsOpen=false;closeModal();}
@@ -20436,13 +20759,13 @@ function aggLMProjectsTable(a){
   a.items.forEach(function(it){
     var p=prjById(it.prjId),q=Math.max(1,parseInt(it.qty,10)||1),d=Math.max(0,Math.min(parseInt(it.done,10)||0,q));
     var st=d>=q?'<span class="st-badge st-done">تکمیل شده</span>':(d>0?'<span class="st-badge st-wait">در حال تولید</span>':'<span class="st-badge">شروع نشده</span>');
-    h+='<tr><td>'+(p?esc(p.name):'<span style="color:var(--red)">پروژه حذف‌شده</span>')+'</td><td class="num"><b>'+faNum(q)+'</b></td><td class="num">'+faNum(d)+'</td><td class="num">'+faNum(q-d)+'</td><td>'+st+'</td></tr>';
+    h+='<tr><td>'+(p?aggPrjTreeCellHTML(it.prjId,esc(p.name)):'<span style="color:var(--red)">پروژه حذف‌شده</span>')+'</td><td class="num"><b>'+faNum(q)+'</b></td><td class="num">'+faNum(d)+'</td><td class="num">'+faNum(q-d)+'</td><td>'+st+'</td></tr>';
   });
   return h+'</tbody></table>';
 }
 function aggLMProjects(id){
   var a=aggById(id);if(!a)return;
-  openListModal('agg-projects','پروژه‌های سفارش تجمیعی — '+a.code,aggLMProjectsTable(a),'aggLMProjectsExport',id,'هر پروژه و میزان تکمیل آن در این سفارش تجمیعی.');
+  openListModal('agg-projects','پروژه‌های سفارش تجمیعی — '+a.code,aggLMProjectsTable(a),'aggLMProjectsExport',id,'هر پروژه و میزان تکمیل آن در این سفارش تجمیعی.',[{key:'prj',label:'پروژه'},{key:'qty',label:'تعداد سفارش'},{key:'done',label:'تکمیل شده'},{key:'left',label:'باقی مانده'},{key:'status',label:'وضعیت'}]);
 }
 function aggLMProjectsExport(id){
   var a=aggById(id);if(!a)return;
@@ -20450,25 +20773,35 @@ function aggLMProjectsExport(id){
     var p=prjById(it.prjId),q=Math.max(1,parseInt(it.qty,10)||1),d=Math.max(0,Math.min(parseInt(it.done,10)||0,q));
     return [p?p.name:'—',q,d,q-d,d>=q?'تکمیل شده':(d>0?'در حال تولید':'شروع نشده')];
   });
+  var pcols=[{key:'prj',label:'پروژه'},{key:'qty',label:'تعداد سفارش'},{key:'done',label:'تکمیل شده'},{key:'left',label:'باقی مانده'},{key:'status',label:'وضعیت'}];
+  var pvis=pcols.map(function(c,i){return {c:c,i:i};}).filter(function(x){return lmVis('agg-projects',x.c.key);});
   lmXlsx([['سفارش تجمیعی',a.code],['تاریخ خروجی',fmtTime(serverNowISO())]],
-    ['پروژه','تعداد سفارش','تکمیل شده','باقی مانده','وضعیت'],rows,'پروژه-'+lmSafeFile(a.code)+'.xlsx');
+    pvis.map(function(x){return x.c.label;}),rows.map(function(r){return pvis.map(function(x){return r[x.i];});}),
+    'پروژه-'+lmSafeFile(a.code)+'.xlsx');
 }
 function aggLMList(id,kind){
-  loadSubstitutesMap(); /* v3.5.0 Stage B — hints need the map */
+  loadSubstitutesMap();
   var a=aggById(id);if(!a)return;
+  if(kind==='short'){
+    var base=aggShortBaseRows(a);
+    openListModal('agg-short','قطعات کسری — '+a.code,aggShortTable(a,'overall'),'aggShortExport',id,
+      'لیست خرید — نمایش: کسری کلی. بین چهار نمایش جابه‌جا شوید؛ خروجی اکسل دقیقاً همین نمایش و ستون‌های قابل مشاهده است.',
+      aggShortCols(base),{shortView:'overall'});
+    return;
+  }
   var data=aggData(a);
-  var ok=kind==='ok',rows=ok?data.rows.filter(function(r){return r.ok;}):data.rows.filter(function(r){return !r.ok;});
-  var title=(ok?'قطعات موجود — ':'قطعات کسری — ')+a.code;
-  openListModal('agg-'+kind,title,aggTable(rows),'aggLMExport',id,ok?'قطعاتی که موجودی انبار پاسخگوی نیاز آن‌هاست.':'لیست خرید — قطعاتی که موجودی آن‌ها کمتر از نیاز است.');
+  var rows=data.rows.filter(function(r){return r.ok;});
+  openListModal('agg-ok','قطعات موجود — '+a.code,aggTable(rows),'aggLMExport',id,
+    'قطعاتی که موجودی انبار پاسخگوی نیاز آن‌هاست.',aggShortCols(rows));
 }
 function aggLMManual(id){
   var a=aggById(id);if(!a)return;
   var data=aggData(a);
-  openListModal('agg-manual','ثبت‌نشده در انبار — '+a.code,aggLMManualTable(data.manual),'aggLMExport',id,'قطعاتی که در انبار ثبت‌نشده‌اند و باید به‌صورت دستی تامین شوند.');
+  openListModal('agg-manual','ثبت‌نشده در انبار — '+a.code,aggLMManualTable(data.manual),'aggLMExport',id,'قطعاتی که در انبار ثبت‌نشده‌اند و باید به‌صورت دستی تامین شوند.',[{key:'name',label:'نام قطعه'},{key:'value',label:'مقدار / مشخصات'},{key:'need',label:'نیاز کل'},{key:'unit',label:'واحد'},{key:'projects',label:'پروژه‌ها'}]);
 }
 function aggLMLog(id){
   var a=aggById(id);if(!a)return;
-  openListModal('agg-log','لاگ سفارش تجمیعی — '+a.code,aggLMLogTable(a),'aggLMLogExport',id,'تمام رویدادهای ثبت‌شده برای این سفارش تجمیعی.');
+  openListModal('agg-log','لاگ سفارش تجمیعی — '+a.code,aggLMLogTable(a),'aggLMLogExport',id,'تمام رویدادهای ثبت‌شده برای این سفارش تجمیعی.',[{key:'ts',label:'تاریخ و ساعت'},{key:'text',label:'رویداد'}]);
 }
 function aggLMExport(id){
   var k=LISTMODAL.type==='agg-ok'?'ok':(LISTMODAL.type==='agg-short'?'short':(LISTMODAL.type==='agg-manual'?'manual':''));
@@ -20477,7 +20810,11 @@ function aggLMExport(id){
 function aggLMLogExport(id){
   var a=aggById(id);if(!a)return;
   var rows=(a.logs||[]).slice().sort(function(x,y){return String(y.ts).localeCompare(String(x.ts));}).map(function(l){return [fmtTime(l.ts),l.text];});
-  lmXlsx([['سفارش تجمیعی',a.code],['تاریخ خروجی',fmtTime(serverNowISO())]],['تاریخ و ساعت','رویداد'],rows,'لاگ-'+lmSafeFile(a.code)+'.xlsx');
+  var lcols=[{key:'ts',label:'تاریخ و ساعت'},{key:'text',label:'رویداد'}];
+  var lvis=lcols.map(function(c,i){return {c:c,i:i};}).filter(function(x){return lmVis('agg-log',x.c.key);});
+  lmXlsx([['سفارش تجمیعی',a.code],['تاریخ خروجی',fmtTime(serverNowISO())]],
+    lvis.map(function(x){return x.c.label;}),rows.map(function(r){return lvis.map(function(x){return r[x.i];});}),
+    'لاگ-'+lmSafeFile(a.code)+'.xlsx');
 }
 
 /* ---- single-order list pop-ups ---- */
