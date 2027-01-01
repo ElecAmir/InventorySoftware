@@ -1195,6 +1195,18 @@ def migrate_database():
                     "CAST(purchase_orders.id AS TEXT))")
             except Exception:
                 pass
+        # v3.8.42 repair: a pre-fix restore could store the text
+        # 'True'/'False' in this BOOLEAN column; bool('False') is
+        # truthy in Python while SQL is_(True) matches neither, so
+        # supplier history skipped every restored PO. Normalise.
+        try:
+            connection.exec_driver_sql(
+                "UPDATE purchase_orders SET closed_short_zero = "
+                "CASE WHEN closed_short_zero IN ('True', 'true', '1') "
+                "THEN 1 ELSE 0 END "
+                "WHERE typeof(closed_short_zero) = 'text'")
+        except Exception:
+            pass
         connection.exec_driver_sql(
             "CREATE TABLE IF NOT EXISTS vendors ("
             "id INTEGER PRIMARY KEY, name VARCHAR NOT NULL, "
@@ -5439,7 +5451,8 @@ def _warehouse_event(actor, action, action_type, part_name, details,
                      stock_code="", qty=None, qty_before=None, qty_after=None,
                      delta=None, source="", supplier="", project="",
                      note="", purchase_order_code="", buy_date="",
-                     exit_date="", event_status="", changes=None):
+                     exit_date="", event_status="", changes=None,
+                     price=None, purchase_link=""):
     """One structured warehouse event row (v3.8.14 shape)."""
     return {"id": secrets.token_urlsafe(18),
             "ts": server_now().isoformat() + "Z", "user": actor,
@@ -5452,7 +5465,8 @@ def _warehouse_event(actor, action, action_type, part_name, details,
             "project": project or "", "note": note or "",
             "purchaseOrderCode": purchase_order_code or "",
             "buyDate": buy_date or "", "exitDate": exit_date or "",
-            "eventStatus": event_status or "",
+            "eventStatus": event_status or "", "price": price,
+            "purchaseLink": purchase_link or "",
             "changes": changes or [], "details": details}
 
 
@@ -5606,7 +5620,7 @@ def _parse_approval_history(raw) -> list:
         return []
 
 
-def _build_po_map_for_requests(db: Session, rids: list) -> dict:
+def _build_po_map_for_requests(db: Session, rids: list, is_admin=False) -> dict:
     """Latest PurchaseOrder mapped by supply_request_id for user tracking views."""
     clean_ids = [int(x) for x in rids if x is not None]
     if not clean_ids:
@@ -5618,7 +5632,15 @@ def _build_po_map_for_requests(db: Session, rids: list) -> dict:
     out = {}
     for po in pos:
         if po.supply_request_id and po.supply_request_id not in out:
-            out[po.supply_request_id] = _purchase_order_row(po)
+            row = _purchase_order_row(po)
+            if not is_admin:
+                # v3.8.42: amount/purchase link are admin-only (same
+                # rule as part history); requesters/supervisors track
+                # status/code/qty/dates, never the money or link.
+                row["price"] = None
+                row["link"] = ""
+                row["chosenLink"] = ""
+            out[po.supply_request_id] = row
     return out
 
 
@@ -5651,14 +5673,14 @@ def _stock_figures_map(payload):
     return out
 
 
-def _stock_request_rows(rows, payload=None, po_map=None):
+def _stock_request_rows(rows, payload=None, po_map=None, is_admin=True):
     """List form of _stock_request_row with the stock map built once."""
     stock_map = _stock_figures_map(payload) if payload else None
-    return [_stock_request_row(r, payload, po_map=po_map, stock_map=stock_map)
+    return [_stock_request_row(r, payload, po_map=po_map, stock_map=stock_map, is_admin=is_admin)
             for r in rows]
 
 
-def _stock_request_row(r, payload=None, po_map=None, stock_map=None):
+def _stock_request_row(r, payload=None, po_map=None, stock_map=None, is_admin=True):
     """JSON view for the requests window; timestamps are server-time ISO UTC.
 
     Stock figures come from the *current* state, not from the request snapshot,
@@ -5702,7 +5724,7 @@ def _stock_request_row(r, payload=None, po_map=None, stock_map=None):
             "suggestedLink": getattr(r, "suggested_link", "") or "",
             "chosenSupplier": getattr(r, "chosen_supplier", "") or "",
             "chosenVendorId": getattr(r, "chosen_vendor_id", None),
-            "chosenLink": getattr(r, "chosen_link", "") or "",
+            "chosenLink": (getattr(r, "chosen_link", "") or "") if is_admin else "",
             "chosenSource": getattr(r, "chosen_source", "") or "",
             "chosenBy": getattr(r, "chosen_by", "") or "",
             "chosenAt": stamp(getattr(r, "chosen_at", None))}
@@ -6576,7 +6598,7 @@ def create_my_orders(payload: dict, db: Session = Depends(get_db),
         if prep.get("suggested_link") and not prep["unreg"]:
             _extra += " — لینک خرید پیشنهادی: " + prep["suggested_link"]
         if prep["unreg"]:
-            _extra = " — قلم ثبت‌نشده در انبار"
+            _extra += " — قلم ثبت‌نشده در انبار"
             if prep["item_mpn"]:
                 _extra += " — پارت نامبر: " + prep["item_mpn"]
             if prep["item_manufacturer"]:
@@ -6837,8 +6859,8 @@ def my_stock_requests(limit: int = 50, db: Session = Depends(get_db),
     shown = sorted(active + past,
                    key=lambda r: ((r.created_at or datetime.min), r.id), reverse=True)
     _state, payload = _load_state_payload(db)
-    po_map = _build_po_map_for_requests(db, [r.id for r in shown if getattr(r, "kind", None) == "supply"])
-    return {"rows": _stock_request_rows(shown, payload, po_map=po_map),
+    po_map = _build_po_map_for_requests(db, [r.id for r in shown if getattr(r, "kind", None) == "supply"], is_admin=user.is_admin)
+    return {"rows": _stock_request_rows(shown, payload, po_map=po_map, is_admin=user.is_admin),
             "active": len(active), "shown": len(shown),
             "pastTotal": past_total}
 
@@ -6853,7 +6875,7 @@ def list_pending_approvals(db: Session = Depends(get_db),
             .order_by(StockRequest.created_at.desc(), StockRequest.id.desc())
             .limit(500).all())
     _state, payload = _load_state_payload(db)
-    return {"rows": _stock_request_rows(rows, payload),
+    return {"rows": _stock_request_rows(rows, payload, is_admin=user.is_admin),
             "visible": len(rows)}
 
 
@@ -6891,8 +6913,8 @@ def list_approval_history(db: Session = Depends(get_db),
         if len(matched) >= 200:
             break
     _state, payload = _load_state_payload(db)
-    po_map = _build_po_map_for_requests(db, [r.id for r in matched if getattr(r, "kind", None) == "supply"])
-    return {"rows": _stock_request_rows(matched, payload, po_map=po_map),
+    po_map = _build_po_map_for_requests(db, [r.id for r in matched if getattr(r, "kind", None) == "supply"], is_admin=user.is_admin)
+    return {"rows": _stock_request_rows(matched, payload, po_map=po_map, is_admin=user.is_admin),
             "visible": len(matched)}
 
 
@@ -7406,9 +7428,21 @@ def _sync_vendors_from_data(db, data, commit=True):
             changed = True
             created += 1
     # Distinct supplier names only — never load the whole PO history.
-    for (sup,) in (db.query(PurchaseOrder.supplier)
-                   .filter(PurchaseOrder.supplier != "")
+    # v3.8.42: chosen/suggested-only and stock-in-event-only suppliers
+    # are real history too (picker/proposal already see them); sync
+    # must register them or the vendors page never shows them.
+    _sync_names = set()
+    for _col in (PurchaseOrder.supplier, PurchaseOrder.chosen_supplier,
+                 PurchaseOrder.suggested_supplier):
+        for (sup,) in (db.query(_col).filter(_col != "")
+                       .distinct().all()):
+            _sync_names.add(sup)
+    for (sup,) in (db.query(WarehouseLog.source)
+                   .filter(WarehouseLog.action.in_(("in", "add")),
+                           WarehouseLog.source != "")
                    .distinct().all()):
+        _sync_names.add(sup)
+    for sup in sorted(_sync_names):
         disp = _clean_vendor_display(sup)[:200]
         nk = _norm_vendor_key(disp)
         if not disp or not nk:
@@ -7421,10 +7455,12 @@ def _sync_vendors_from_data(db, data, commit=True):
             by_key[nk] = v
             changed = True
             created += 1
+        # Only relink unassigned rows: a valid differing vendor_id is
+        # the attribution of record; sync must not silently move an
+        # order's spend to another vendor (v3.8.42).
         updated = (db.query(PurchaseOrder)
                    .filter(PurchaseOrder.supplier == sup,
-                           or_(PurchaseOrder.vendor_id.is_(None),
-                               PurchaseOrder.vendor_id != v.id))
+                           PurchaseOrder.vendor_id.is_(None))
                    .update({"vendor_id": v.id, "supplier": v.name},
                            synchronize_session=False))
         if updated:
@@ -7557,12 +7593,35 @@ def _build_vendor_summary_map(db, data):
         v = by_nk.get(nk) if nk else None
         if v:
             _merge(agg[v.id], row[1:])
+    # v3.8.42: fallback by chosen, then suggested supplier when the
+    # PO supplier text is empty — same attribution the picker and
+    # supplier-history already used, so vendor totals reconcile.
+    for _col, _prior in ((PurchaseOrder.chosen_supplier, ()),
+                         (PurchaseOrder.suggested_supplier,
+                          (PurchaseOrder.chosen_supplier,))):
+        _conds = [unassigned,
+                  or_(PurchaseOrder.supplier.is_(None),
+                      PurchaseOrder.supplier == ""),
+                  _col.isnot(None), _col != ""]
+        for _pc in _prior:
+            _conds.append(or_(_pc.is_(None), _pc == ""))
+        for row in (() if unassigned is None else
+                    db.query(_col, *_agg_cols)
+                    .filter(*_conds).group_by(_col).all()):
+            nk = _norm_vendor_key(row[0] or "")
+            v = by_nk.get(nk) if nk else None
+            if v:
+                _merge(agg[v.id], row[1:])
     # Fallback by the part's source when the PO carries no supplier.
     for row in (() if unassigned is None else
                 db.query(PurchaseOrder.part_id, *_agg_cols)
                 .filter(unassigned,
                         or_(PurchaseOrder.supplier.is_(None),
-                            PurchaseOrder.supplier == ""))
+                            PurchaseOrder.supplier == ""),
+                        or_(PurchaseOrder.chosen_supplier.is_(None),
+                            PurchaseOrder.chosen_supplier == ""),
+                        or_(PurchaseOrder.suggested_supplier.is_(None),
+                            PurchaseOrder.suggested_supplier == ""))
                 .group_by(PurchaseOrder.part_id).all()):
         sup = (parts_map.get(str(row[0]), {}).get("source")
                if row[0] else "") or ""
@@ -7687,6 +7746,7 @@ def _purchase_order_row(po):
             "canceledAt": stamp(po.canceled_at),
             "createdAt": stamp(po.created_at),
             "isUnregistered": bool(getattr(po, "is_unregistered", 0)),
+            "closedShortZero": bool(getattr(po, "closed_short_zero", False)),
             "itemMpn": getattr(po, "item_mpn", "") or "",
             "itemManufacturer": getattr(po, "item_manufacturer", "") or "",
             "itemValue": getattr(po, "item_value", "") or "",
@@ -8036,6 +8096,11 @@ def list_purchase_orders(status: str = "", limit: int = 500, offset: int = 0,
         # partial receive only spent the received share (legacy rows
         # with qty_received=0 count in full).
         _spend_expr = case(
+            # v3.8.42: closed short with nothing received spent 0 —
+            # same rule as vendor totalSpend; without this the KPI
+            # counted it at full price and never reconciled.
+            (and_(PurchaseOrder.status == "completed",
+                  PurchaseOrder.closed_short_zero.is_(True)), 0),
             (and_(PurchaseOrder.status == "completed",
                   PurchaseOrder.qty_ordered > 0,
                   PurchaseOrder.qty_received > 0,
@@ -8083,7 +8148,9 @@ def part_purchase_history(part_id: str, limit: int = 200, offset: int = 0,
     out = []
     for po in rows:
         row = {
-            "id": po.id, "status": po.status, "supplier": po.supplier or "",
+            "id": po.id, "status": po.status,
+            "supplier": (po.supplier or getattr(po, "chosen_supplier", "")
+                         or getattr(po, "suggested_supplier", "") or ""),
             "qtyOrdered": po.qty_ordered, "qtyReceived": po.qty_received,
             "unit": po.unit or "", "orderDate": po.order_date or "",
             "orderCode": po.order_code or "",
@@ -8102,7 +8169,8 @@ def part_purchase_history(part_id: str, limit: int = 200, offset: int = 0,
             row["supplierSource"], "")
         if user.is_admin:
             row["price"] = po.price
-            row["link"] = po.link or ""
+            row["link"] = (po.link or getattr(po, "chosen_link", "")
+                           or "")
             row["chosenBy"] = getattr(po, "chosen_by", "") or ""
             row["chosenSupplier"] = getattr(
                 po, "chosen_supplier", "") or ""
@@ -8249,10 +8317,22 @@ def _build_po_from_item(db, data, body, user, header_code=None, header_date=None
     now_dt = server_now()
     part_obj = next((p for p in data.get("parts", []) if isinstance(p, dict)
                      and str(p.get("id")) == str(part_id)), None)
-    raw_sup = (cleaned.get("supplier")
-               or _item_fields.get("chosen_supplier")
-               or (str(part_obj.get("source") or "").strip()
-                   if part_obj else ""))
+    # v3.8.42: an explicitly-sent empty supplier/link is the admin
+    # clearing the reviewed choice — it must not resurrect. Only an
+    # ABSENT field falls back: reviewed choice, then last-purchase
+    # history (legacy/analytics-queued rows never got the review),
+    # then the part's recorded source.
+    _auto_hist = None
+    if "supplier" in cleaned:
+        raw_sup = cleaned.get("supplier") or ""
+    elif _item_fields.get("chosen_supplier"):
+        raw_sup = _item_fields.get("chosen_supplier")
+    else:
+        _hist = _part_supplier_history(db, part_id, data) if part_id else []
+        _auto_hist = _hist[0] if _hist else None
+        raw_sup = ((_auto_hist or {}).get("supplier")
+                   or (str(part_obj.get("source") or "").strip()
+                       if part_obj else ""))
     _created_vendors = []
     v_obj = _resolve_or_create_vendor(db, raw_sup, user.username,
                                       created_out=_created_vendors) if raw_sup else None
@@ -8263,9 +8343,10 @@ def _build_po_from_item(db, data, body, user, header_code=None, header_date=None
         part_id=part_id, part_code=part_code, part_name=part_name, unit=unit,
         qty_needed=qty_needed, qty_ordered=cleaned["qty_ordered"],
         status="ordered",
-        link=(cleaned.get("link", "")
-              or _item_fields.get("chosen_link", "")
-              or _item_fields.get("item_link", "")),
+        link=(cleaned.get("link", "") if "link" in cleaned else
+              (_item_fields.get("chosen_link", "")
+               or _item_fields.get("item_link", "")
+               or ((_auto_hist or {}).get("link") or ""))),
         price=cleaned["price"], order_date=cleaned["order_date"],
         order_code=cleaned["order_code"], source_ref=source_ref,
         requester=requester, project_name=project_name,
@@ -8276,7 +8357,14 @@ def _build_po_from_item(db, data, body, user, header_code=None, header_date=None
     # reviewed choice re-stamps the audit as a manual admin choice;
     # a shortage order (no review step) records its supplier the
     # same way. An unchanged reviewed choice keeps its source.
-    if (po.supplier or po.link) and (
+    if _auto_hist and not po.chosen_supplier and po.supplier:
+        po.chosen_supplier = po.supplier
+        po.chosen_vendor_id = po.vendor_id
+        po.chosen_link = po.link or ""
+        po.chosen_source = "auto_last"
+        po.chosen_by = user.username
+        po.chosen_at = now_dt
+    elif (po.supplier or po.link) and (
             _norm_vendor_key(po.supplier)
             != _norm_vendor_key(po.chosen_supplier or "")
             or (po.link or "") != (po.chosen_link or "")):
@@ -8439,6 +8527,18 @@ def edit_purchase_order(po_id: int, payload: dict, db: Session = Depends(get_db)
         po.vendor_id = v_obj.id if v_obj else None
     for key, value in cleaned.items():
         setattr(po, key, value)
+    # v3.8.42: editing supplier/link re-stamps the chosen audit the
+    # same way PO creation does — otherwise history kept claiming
+    # the new supplier was the user suggestion / auto proposal.
+    if (_norm_vendor_key(po.supplier or "")
+            != _norm_vendor_key(_old_po.get("supplier") or "")
+            or (po.link or "") != (_old_po.get("link") or "")):
+        po.chosen_supplier = po.supplier or ""
+        po.chosen_vendor_id = po.vendor_id
+        po.chosen_link = po.link or ""
+        po.chosen_source = "manual" if (po.supplier or po.link) else ""
+        po.chosen_by = user.username
+        po.chosen_at = server_now()
     po.search_text = _po_search_text(po)
     state, data = _load_state_payload(db)
     _changes = []
@@ -8577,6 +8677,8 @@ def _resolve_unregistered_po(db, data, po, body, user):
             detail="این قلم در انبار ثبت‌نشده است — هنگام دریافت، آن را به یک قطعه موجود وصل کنید یا به‌عنوان قطعه جدید ثبت کنید")
     po.part_id = str(part.get("id"))
     po.part_code = str(part.get("stockCode") or "")
+    # v3.8.42: resolved — no longer «ثبت‌نشده» in badge/search.
+    po.is_unregistered = 0
     po.search_text = _po_search_text(po)
     if po.supply_request_id:
         supply_row = db.query(StockRequest).filter(
@@ -8584,6 +8686,34 @@ def _resolve_unregistered_po(db, data, po, body, user):
         if supply_row is not None:
             supply_row.part_id = po.part_id
             supply_row.part_code = po.part_code
+            supply_row.is_unregistered = 0
+    # Backfill this item's earlier warehouse events (create/approval/
+    # add-to-purchase/PO-create were written with part_id='' under
+    # the typed name) so part history keeps the whole story even
+    # when the registered name differs from the typed one.
+    try:
+        _pairs = [("purchase_orders", str(po.id))]
+        if po.supply_request_id:
+            _pairs.append(("stock_requests", str(po.supply_request_id)))
+        _logs = []
+        for _etype, _eid in _pairs:
+            _logs += (db.query(WarehouseLog)
+                      .filter(WarehouseLog.part_id == "",
+                              WarehouseLog.entity_type == _etype,
+                              WarehouseLog.entity_id == _eid).all())
+        for _log in _logs:
+            _log.part_id = po.part_id
+            try:
+                _payload = json.loads(_log.payload or "{}")
+            except (TypeError, ValueError):
+                _payload = {}
+            if isinstance(_payload, dict):
+                _payload["partId"] = po.part_id
+                _payload["stockCode"] = po.part_code
+                _log.payload = json.dumps(_payload, ensure_ascii=False)
+                _log.search_text = _log_haystack(_payload)
+    except Exception:
+        pass
     data.setdefault("logs", []).append(_warehouse_event(
         user.username, "add" if created else "edit",
         "part_add" if created else "purchase_receive",
@@ -8670,9 +8800,14 @@ def complete_purchase_order(po_id: int, payload: dict = None, db: Session = Depe
     fulfilled = 0
     if received > 0:
         part["qty"] = on_hand + received
-        if po.order_date:
+        # v3.8.42: receiving an OLD order after a newer purchase must
+        # not regress the part's displayed supplier/price/buyDate.
+        _master_fresh = not (
+            po.order_date and part.get("buyDate")
+            and str(part.get("buyDate"))[:10] > po.order_date[:10])
+        if po.order_date and _master_fresh:
             part["buyDate"] = po.order_date[:10]
-        if po.price:
+        if po.price and _master_fresh:
             # po.price is the ROW TOTAL (batch form «مبلغ کل ردیف», list
             # summary and vendor totalSpend all treat it as a total), but
             # part["price"] is a UNIT price (analytics qty×price, batch
@@ -8681,7 +8816,7 @@ def complete_purchase_order(po_id: int, payload: dict = None, db: Session = Depe
             _qo = float(po.qty_ordered or 0)
             if _qo > 0:
                 part["price"] = round(float(po.price) / _qo, 2)
-        if getattr(po, "supplier", ""):
+        if getattr(po, "supplier", "") and _master_fresh:
             part["source"] = po.supplier
         ts = server_now().isoformat() + "Z"
         prefix = "تکمیل خرید" if is_complete else "دریافت جزئی خرید"
@@ -8701,6 +8836,10 @@ def complete_purchase_order(po_id: int, payload: dict = None, db: Session = Depe
             supplier=getattr(po, "supplier", "") or "",
             project=po.project_name, purchase_order_code=po.order_code,
             buy_date=(po.order_date or "")[:10],
+            price=(round(float(po.price) / float(po.qty_ordered), 2)
+                   if po.price and float(po.qty_ordered or 0) > 0
+                   else None),
+            purchase_link=po.link or "",
             event_status="completed" if is_complete else ""))
         fulfilled = _fulfil_pending_reservations(data, po.part_id)
         if fulfilled:
@@ -9160,6 +9299,49 @@ def _vendor_export_jalali(raw):
         return text
 
 
+def _vendor_po_conditions(db, vendor, part_ids):
+    """PO attribution conditions for vendor detail/export (v3.8.42).
+
+    Same priority as the summary map: vendor_id wins; name matches
+    (supplier, then chosen, then suggested, then part source) only
+    count for rows whose vendor_id is missing/unknown — otherwise a
+    PO whose vendor_id and supplier text disagree appeared in BOTH
+    vendors' histories while counted once in totals."""
+    def _names(col):
+        return [name for (name,) in db.query(col).filter(
+            col.isnot(None), col != "").distinct().all()
+            if _norm_vendor_key(name) == vendor.norm_key]
+    known_ids = [vid for (vid,) in db.query(Vendor.id).all()]
+    unassigned = or_(PurchaseOrder.vendor_id.is_(None),
+                     not_(PurchaseOrder.vendor_id.in_(known_ids))
+                     if known_ids else PurchaseOrder.vendor_id.is_(None))
+    conds = [PurchaseOrder.vendor_id == vendor.id]
+    sup_names = _names(PurchaseOrder.supplier)
+    if sup_names:
+        conds.append(and_(unassigned,
+                          PurchaseOrder.supplier.in_(sup_names)))
+    empty_sup = or_(PurchaseOrder.supplier.is_(None),
+                    PurchaseOrder.supplier == "")
+    chosen_names = _names(PurchaseOrder.chosen_supplier)
+    if chosen_names:
+        conds.append(and_(unassigned, empty_sup,
+                          PurchaseOrder.chosen_supplier.in_(chosen_names)))
+    empty_chosen = or_(PurchaseOrder.chosen_supplier.is_(None),
+                       PurchaseOrder.chosen_supplier == "")
+    sugg_names = _names(PurchaseOrder.suggested_supplier)
+    if sugg_names:
+        conds.append(and_(
+            unassigned, empty_sup, empty_chosen,
+            PurchaseOrder.suggested_supplier.in_(sugg_names)))
+    if part_ids:
+        conds.append(and_(
+            unassigned, empty_sup, empty_chosen,
+            or_(PurchaseOrder.suggested_supplier.is_(None),
+                PurchaseOrder.suggested_supplier == ""),
+            PurchaseOrder.part_id.in_(part_ids)))
+    return conds
+
+
 @app.post("/api/vendors/export.xlsx")
 def export_vendors_xlsx(payload: dict, db: Session = Depends(get_db),
                         user: AuthUser = Depends(require_admin)):
@@ -9240,21 +9422,9 @@ def export_vendors_xlsx(payload: dict, db: Session = Depends(get_db),
             "قطعات فروشنده", "vendor-parts-%d-%s.xlsx" % (vendor.id, stamp))
     if kind == "orders":
         # Export the whole history, not the detail page's newest 500.
-        supplier_names = [name for (name,) in db.query(
-            PurchaseOrder.supplier).filter(
-                PurchaseOrder.supplier.isnot(None),
-                PurchaseOrder.supplier != "").distinct().all()
-            if _norm_vendor_key(name) == vendor.norm_key]
         part_ids = [str(part.get("id")) for part in bucket["parts"]
                     if part.get("id")]
-        conds = [PurchaseOrder.vendor_id == vendor.id]
-        if supplier_names:
-            conds.append(PurchaseOrder.supplier.in_(supplier_names))
-        if part_ids:
-            conds.append(and_(
-                or_(PurchaseOrder.supplier.is_(None),
-                    PurchaseOrder.supplier == ""),
-                PurchaseOrder.part_id.in_(part_ids)))
+        conds = _vendor_po_conditions(db, vendor, part_ids)
         orders = [_purchase_order_row(po) for po in db.query(PurchaseOrder)
                   .filter(or_(*conds))
                   .order_by(PurchaseOrder.order_date.desc(),
@@ -9265,8 +9435,20 @@ def export_vendors_xlsx(payload: dict, db: Session = Depends(get_db),
                    "تعداد سفارش", "دریافت‌شده", "مبلغ", "تاریخ سفارش",
                    "تاریخ تحویل", "مدت تحویل (روز کاری ش-چ)", "وضعیت",
                    "لینک"]
+        def _spent(po):
+            # Same spend rule as totalSpend: canceled/closed-zero 0,
+            # partial pro-rated — export sum must reconcile (v3.8.42).
+            if po["status"] == "canceled":
+                return 0
+            if po.get("closedShortZero"):
+                return 0
+            if (po["status"] == "completed" and po["qtyOrdered"] > 0
+                    and 0 < po["qtyReceived"] < po["qtyOrdered"]):
+                return round((po["price"] or 0) * po["qtyReceived"]
+                             / po["qtyOrdered"])
+            return round(po["price"] or 0)
         out = [[i + 1, po["orderCode"], po["partCode"], po["partName"],
-                po["qtyOrdered"], po["qtyReceived"], round(po["price"] or 0),
+                po["qtyOrdered"], po["qtyReceived"], _spent(po),
                 _vendor_export_jalali(po["orderDate"]),
                 _vendor_export_jalali(po["completedAt"]),
                 po["workingDays"] if po["workingDays"] is not None else "",
@@ -9311,21 +9493,9 @@ def get_vendor_detail(vendor_id: int, db: Session = Depends(get_db),
     # name that normalises to this vendor, else (supplier empty) a part
     # whose source normalises to this vendor. The old exact-name query
     # silently dropped history rows the summary had counted.
-    _supplier_names = [name for (name,) in db.query(
-        PurchaseOrder.supplier).filter(
-            PurchaseOrder.supplier.isnot(None),
-            PurchaseOrder.supplier != "").distinct().all()
-        if _norm_vendor_key(name) == v.norm_key]
     _part_ids = [str(part.get("id")) for part in bucket["parts"]
                  if part.get("id")]
-    _po_conds = [PurchaseOrder.vendor_id == v.id]
-    if _supplier_names:
-        _po_conds.append(PurchaseOrder.supplier.in_(_supplier_names))
-    if _part_ids:
-        _po_conds.append(and_(
-            or_(PurchaseOrder.supplier.is_(None),
-                PurchaseOrder.supplier == ""),
-            PurchaseOrder.part_id.in_(_part_ids)))
+    _po_conds = _vendor_po_conditions(db, v, _part_ids)
     po_query = db.query(PurchaseOrder).filter(or_(*_po_conds))
     orders_total = po_query.count()
     po_rows = [_purchase_order_row(po) for po in po_query.order_by(
@@ -9432,13 +9602,34 @@ def update_vendor(vendor_id: int, payload: dict, db: Session = Depends(get_db),
                     p["source"] = new_name
                     state_changed = True
                     renamed_parts += 1
-        for po in db.query(PurchaseOrder).filter(
-                or_(PurchaseOrder.vendor_id == v.id, PurchaseOrder.supplier != "")).all():
-            if po.vendor_id == v.id or _norm_vendor_key(po.supplier) == old_nk:
+        for po in db.query(PurchaseOrder).all():
+            _touched = False
+            if po.vendor_id == v.id or _norm_vendor_key(po.supplier or "") == old_nk:
                 if po.supplier != new_name:
                     renamed_orders += 1
                 po.vendor_id = v.id
                 po.supplier = new_name
+                _touched = True
+            # v3.8.42: suggestion/chosen audit text follows the rename
+            # (merge already did), and search_text is refreshed.
+            for _f, _id_f in (("suggested_supplier", "suggested_vendor_id"),
+                              ("chosen_supplier", "chosen_vendor_id")):
+                if (getattr(po, _id_f, None) == v.id
+                        or _norm_vendor_key(getattr(po, _f, "") or "")
+                        == old_nk):
+                    setattr(po, _f, new_name)
+                    setattr(po, _id_f, v.id)
+                    _touched = True
+            if _touched:
+                po.search_text = _po_search_text(po)
+        for sr in db.query(StockRequest).all():
+            for _f, _id_f in (("suggested_supplier", "suggested_vendor_id"),
+                              ("chosen_supplier", "chosen_vendor_id")):
+                if (getattr(sr, _id_f, None) == v.id
+                        or _norm_vendor_key(getattr(sr, _f, "") or "")
+                        == old_nk):
+                    setattr(sr, _f, new_name)
+                    setattr(sr, _id_f, v.id)
     _v_labels = {"name": "نام", "website": "وب‌سایت", "phone": "تلفن",
                  "mobile": "موبایل", "contact_person": "شخص تماس",
                  "address": "نشانی", "category_tags": "دسته‌بندی",
@@ -9525,21 +9716,29 @@ def merge_vendors(payload: dict, db: Session = Depends(get_db),
             moved_orders += 1
         # v3.8.39: suggestion/chosen references follow the merge, so a
         # later review proposes the surviving vendor, never the dead id.
-        if getattr(po, "suggested_vendor_id", None) == src.id:
-            po.suggested_vendor_id = tgt.id
-            po.suggested_supplier = tgt.name
-        if getattr(po, "chosen_vendor_id", None) == src.id:
-            po.chosen_vendor_id = tgt.id
-            po.chosen_supplier = tgt.name
+        _touched = po.vendor_id == tgt.id and moved_orders > 0
+        for _f, _id_f in (("suggested_supplier", "suggested_vendor_id"),
+                          ("chosen_supplier", "chosen_vendor_id")):
+            if (getattr(po, _id_f, None) == src.id
+                    or _norm_vendor_key(getattr(po, _f, "") or "")
+                    == src_nk):
+                setattr(po, _id_f, tgt.id)
+                setattr(po, _f, tgt.name)
+                _touched = True
+        if _touched or po.vendor_id == tgt.id:
+            po.search_text = _po_search_text(po)
     for sr in db.query(StockRequest).all():
-        if getattr(sr, "suggested_vendor_id", None) == src.id:
-            sr.suggested_vendor_id = tgt.id
-            sr.suggested_supplier = tgt.name
-        if getattr(sr, "chosen_vendor_id", None) == src.id:
-            sr.chosen_vendor_id = tgt.id
-            sr.chosen_supplier = tgt.name
+        for _f, _id_f in (("suggested_supplier", "suggested_vendor_id"),
+                          ("chosen_supplier", "chosen_vendor_id")):
+            if (getattr(sr, _id_f, None) == src.id
+                    or _norm_vendor_key(getattr(sr, _f, "") or "")
+                    == src_nk):
+                setattr(sr, _id_f, tgt.id)
+                setattr(sr, _f, tgt.name)
 
     # Preserve contact info if target lacked fields that source had
+    if tgt.manual_lead_days is None and src.manual_lead_days is not None:
+        tgt.manual_lead_days = src.manual_lead_days
     for col in ("website", "phone", "mobile", "contact_person", "address", "category_tags"):
         if not (getattr(tgt, col, "") or "").strip() and (getattr(src, col, "") or "").strip():
             setattr(tgt, col, getattr(src, col))
@@ -9600,6 +9799,19 @@ def delete_vendor(vendor_id: int, db: Session = Depends(get_db),
                     PurchaseOrder.vendor_id != v.id))
         .group_by(PurchaseOrder.supplier).all()
         if _norm_vendor_key(sup or "") == v.norm_key)
+    # v3.8.42: suggested/chosen references count too — deleting left
+    # dangling vendor ids that later 400'd the admin review confirm.
+    for _model in (PurchaseOrder, StockRequest):
+        for _id_col, _txt_col in (
+                (_model.suggested_vendor_id, _model.suggested_supplier),
+                (_model.chosen_vendor_id, _model.chosen_supplier)):
+            po_ref += db.query(_model).filter(_id_col == v.id).count()
+            po_ref += sum(
+                n for sup, n in db.query(_txt_col, func.count(_model.id))
+                .filter(_txt_col != "",
+                        or_(_id_col.is_(None), _id_col != v.id))
+                .group_by(_txt_col).all()
+                if _norm_vendor_key(sup or "") == v.norm_key)
     if parts_ref > 0 or po_ref > 0:
         raise HTTPException(
             status_code=409,
@@ -9657,6 +9869,12 @@ def commit_stocktake(payload: dict, db: Session = Depends(get_db),
         raise HTTPException(status_code=400, detail="هیچ شمارشی برای ثبت ارسال نشده است")
     if len(counts) > 5000:
         raise HTTPException(status_code=400, detail="تعداد ردیف‌های انبارگردانی بیش از حد مجاز است")
+    _op_id = _clean_op_id(body.get("opId"))
+    _op_payload = {k: v for k, v in body.items() if k != "opId"}
+    _seen = _op_seen(db, _op_id, user.username, "stocktake",
+                     payload=_op_payload)
+    if _seen is not None:
+        return _seen
     scope_label = str(body.get("scopeLabel") or "کل انبار").strip()[:120]
     state, data = _load_state_payload(db)
     parts_by_id = {str(p.get("id")): p for p in data.get("parts", []) if isinstance(p, dict) and p.get("id")}
@@ -9735,10 +9953,15 @@ def commit_stocktake(payload: dict, db: Session = Depends(get_db),
         entity_type="parts", entity_id="", qty=None))
     trim_state_payload(data)
     version = _save_state_with_version(db, state, data)
+    result = {"ok": True, "version": version, "checked": checked,
+              "adjusted": adjusted,
+              "fulfilledReservations": fulfilled_total,
+              "parts": updated_parts}
+    _op_record(db, _op_id, user.username, "stocktake", result,
+               payload=_op_payload)
     db.commit()
     _record_state_rev(version, user.username, scopes=["inv", "pal", "prj", "pur", "log"])
-    return {"ok": True, "version": version, "checked": checked, "adjusted": adjusted,
-            "fulfilledReservations": fulfilled_total, "parts": updated_parts}
+    return result
 
 
 @app.get("/api/analytics/consumption")
@@ -10474,6 +10697,22 @@ def edit_stock_request(rid: int, payload: dict, db: Session = Depends(get_db),
                 changes.append({"label": _label,
                                 "before": getattr(row, _attr, "") or "",
                                 "after": _val})
+    # v3.8.42: suggested supplier/link are editable while pending;
+    # proposal must never review a stale suggestion.
+    _sug_edits = {}
+    if getattr(row, "kind", None) == "supply" and (
+            "suggestedSupplier" in body or "supplier" in body
+            or "suggestedLink" in body or "suggestedVendorId" in body):
+        _sup, _vid, _link = _parse_supplier_suggestion(db, body)
+        _sug_edits = {"suggested_supplier": _sup,
+                      "suggested_vendor_id": _vid,
+                      "suggested_link": _link}
+        for _attr, _label in (("suggested_supplier", "فروشنده پیشنهادی"),
+                              ("suggested_link", "لینک خرید پیشنهادی")):
+            if _sug_edits[_attr] != (getattr(row, _attr, "") or ""):
+                changes.append({"label": _label,
+                                "before": getattr(row, _attr, "") or "",
+                                "after": _sug_edits[_attr]})
     if not changes:
         db.commit()
         return {"ok": True, "version": state.version, "row": _stock_request_row(row, data),
@@ -10484,20 +10723,29 @@ def edit_stock_request(rid: int, payload: dict, db: Session = Depends(get_db),
     row.note = note
     for _attr, (_label, _val) in _item_edits.items():
         setattr(row, _attr, _val)
+    for _attr, _val in _sug_edits.items():
+        setattr(row, _attr, _val)
     # Editing qty/project after a supervisor approved resets the
     # approval chain: the approval was for the old content (A12).
     _hist = _parse_approval_history(
         getattr(row, "approval_history", "[]"))
     _material = any(c["label"] in (
         "تعداد", "پروژه", "نام قلم", "پارت نامبر", "سازنده",
-        "مشخصات / مقدار", "واحد", "لینک خرید") for c in changes)
+        "مشخصات / مقدار", "واحد", "لینک خرید",
+        "فروشنده پیشنهادی", "لینک خرید پیشنهادی") for c in changes)
     if _material and _hist:
         _requester = db.query(User).filter(
             User.username == row.requester).first()
         _first = _effective_approver(
             db, getattr(_requester, "approver", None)
             if _requester else "", row.requester)
-        row.approval_history = "[]"
+        # v3.8.42: keep prior approvals in the record; append the
+        # reset instead of erasing who approved what, when.
+        _hist.append({
+            "approver": user.username, "action": "reset",
+            "at": server_now().isoformat() + "Z",
+            "note": "ویرایش اساسی درخواست — زنجیره تأیید از ابتدا"})
+        row.approval_history = json.dumps(_hist)
         row.current_approver = _first or None
         row.status = "awaiting_approval" if _first else "pending"
     details = (_request_kind_label(row) + ": کاربر " + user.username
@@ -11215,9 +11463,46 @@ def _log_stock_code(row: dict) -> str:
     return m.group(1).strip() if m else ""
 
 
-def _log_public_row(row: dict) -> dict:
-    """One /api/logs row: payload + derived kind/status/stock code."""
+def _redact_log_row(row: dict) -> dict:
+    """Strip admin-only amount/purchase-link data from a log row.
+
+    v3.8.42: part history gates price/link to admins, but /api/logs
+    served the raw payload to any signed-in user — purchaseLink,
+    price and the price/link segments inside details/changes leaked.
+    Supplier, order code, qty and dates stay visible (part history
+    shows those to everyone)."""
     out = dict(row)
+    for _k in list(out):
+        _lk = str(_k).lower()
+        if "link" in _lk or _lk in ("price", "amount", "totalprice"):
+            out.pop(_k, None)
+    details = str(out.get("details") or "")
+    if details:
+        kept = [seg for seg in details.replace("\r\n", "\n").split("\n")
+                if not any(k in seg for k in
+                           ("لینک خرید", "لینک پیشنهادی", "قیمت کل ردیف:",
+                            "مبلغ:", "قیمت واحد:"))]
+        # Purchase-create details are one « — »-joined line.
+        cleaned = []
+        for line in kept:
+            parts = [seg for seg in line.split(" — ")
+                     if not any(k in seg for k in
+                                ("لینک خرید", "لینک پیشنهادی",
+                                 "قیمت کل ردیف:", "مبلغ:", "قیمت واحد:"))]
+            cleaned.append(" — ".join(parts))
+        out["details"] = "\n".join(cleaned)
+    changes = out.get("changes")
+    if isinstance(changes, list):
+        out["changes"] = [c for c in changes if not (
+            isinstance(c, dict)
+            and any(k in str(c.get("label") or "")
+                    for k in ("قیمت", "لینک خرید")))]
+    return out
+
+
+def _log_public_row(row: dict, is_admin=True) -> dict:
+    """One /api/logs row: payload + derived kind/status/stock code."""
+    out = dict(row) if is_admin else _redact_log_row(row)
     out["kind"] = _log_kind(row)
     out["eventStatus"] = _log_event_status(row)
     if not out.get("stockCode"):
@@ -11356,7 +11641,7 @@ def get_logs(page: int = 1, per_page: int = 50, action: str = "", kind: str = ""
                    .limit(per_page).all())
         page_rows = [json.loads(r.payload) for r in records]
     return {
-        "rows": [_log_public_row(row) for row in page_rows],
+        "rows": [_log_public_row(row, is_admin=user.is_admin) for row in page_rows],
         "page": page_no, "pages": pages, "per_page": 0 if show_all else per_page,
         "total": total, "all": show_all or (page_no == 1 and len(page_rows) == total),
         "counts": counts, "last_ts": last_ts,
@@ -11488,6 +11773,8 @@ def export_warehouse_logs(kind: str = "", q: str = "", sort: str = "ts",
         if not isinstance(row, dict):
             continue
         index += 1
+        if not user.is_admin:
+            row = _redact_log_row(row)
         values = _log_export_row(index, row, tz_offset)
         if _log_event_status(row) in ("cancelled", "rejected", "reversed"):
             cells = []
@@ -11600,8 +11887,8 @@ _AUDIT_FIELD_LABELS = {
     "unit": "واحد", "stockCode": "کد انبار", "price": "قیمت",
     "buyDate": "تاریخ خرید", "lowMin": "حد هشدار",
     "description": "توضیحات", "source": "تأمین‌کننده",
-    "projectRef": "پروژه مرتبط", "imgLink": "لینک تصویر",
-    "imgLink2": "لینک صفحه تامین‌کننده", "code": "کد", "status": "وضعیت",
+    "projectRef": "پروژه مرتبط", "imgLink": "لینک LCSC",
+    "imgLink2": "لینک Mouser", "code": "کد", "status": "وضعیت",
     "customer": "مشتری", "date": "تاریخ", "prodCode": "کد تولید",
     "purpose": "کاربرد", "manual": "قطعه دستی", "kind": "نوع ردیف",
     "singlePart": "تک‌قطعه", "pbsParent": "والد PBS",
@@ -11659,6 +11946,10 @@ def _audit_ref_name(payload, field, ident, entity_key=""):
     elif field == "palletId":
         ref = "pallets"
     elif field == "projectRef":
+        # Stored as 'prj:<id>'; the client shows the project name, and
+        # the raw id here duplicated the change chip (v3.8.42).
+        if isinstance(ident, str) and ident.startswith("prj:"):
+            ident = ident[4:]
         ref = "projects"
     else:
         return ident
@@ -12043,7 +12334,9 @@ def _log_qty_fields(old_item, new_item, action):
 
 
 _CHANGE_LABEL_ALIASES = {"منبع": "تأمین‌کننده", "تعداد": "موجودی",
-                         "موجودی": "موجودی"}
+                         "موجودی": "موجودی",
+                         "لینک تصویر": "لینک LCSC",
+                         "لینک صفحه تامین‌کننده": "لینک Mouser"}
 
 
 def _merge_log_changes(row, changes, suppress_qty=False):
@@ -12148,6 +12441,19 @@ def _record_warehouse_events(payload, events, username):
                                 else ""),
                 "note": "", "qty": qty, "qtyBefore": qty_before,
                 "qtyAfter": qty_after, "delta": delta,
+                # v3.8.42: server-generated add rows (bulk import)
+                # carry the purchase identity too, or part history
+                # and supplier proposals saw a blank supplier.
+                "source": (part.get("source") or "")
+                if key == "parts" else "",
+                "supplier": (part.get("source") or "")
+                if key == "parts" else "",
+                "buyDate": (part.get("buyDate") or "")
+                if key == "parts" else "",
+                "price": part.get("price") if key == "parts" else None,
+                "purchaseLink": (part.get("imgLink2")
+                                 or part.get("imgLink") or "")
+                if key == "parts" else "",
             })
 
 
@@ -13000,9 +13306,15 @@ def _apply_state_save(db, user, current_user, state, old_payload,
     # Client-appended rows are stamped with the authenticated actor: a
     # save must not forge who did what. (Restore rows keep their
     # original actors — they are history being brought back.)
-    if log_mode == "append":
+    if log_mode == "append" or (log_mode == "legacy"
+                                 and not current_user.is_admin):
+        # v3.8.42: stamp actor AND time — unmatched client rows kept
+        # their client ts, so history could be backdated/forged.
+        _stamp_ts = server_now().isoformat() + "Z"
         for row in log_rows:
-            row["user"] = user.username
+            if isinstance(row, dict):
+                row["user"] = user.username
+                row["ts"] = _stamp_ts
     payload["logs"] = log_rows if log_mode in ("append", "legacy") else []
     _validate_backup_meta(payload.get("_meta"))
     _validate_state_payload(payload, old_payload)
@@ -13807,9 +14119,31 @@ def _check_client_log_rows(current_user, old_payload, new_payload, log_rows):
                 continue
             if action == "delete" and (now or not was):
                 continue
-        # Legacy in/out rows without partId (partName only) cannot be
-        # verified against a qty change and stay appendable; rows
-        # WITH partId were verified above (A5).
+        # v3.8.42: in/out rows without partId cannot be verified
+        # against a qty change — they used to stay appendable and
+        # surface in part history by name, i.e. forgeable purchases.
+        if not is_admin and action in ("in", "out") \
+                and row.get("partId") is None:
+            continue
+        # Edit rows must match a real diff of that entity; a no-diff
+        # edit row is a phantom spec-change entry (or forged).
+        if action == "edit":
+            _eid = str(row.get("partId") or entity_id or "")
+            _etype = entity_type or ("parts" if row.get("partId") else "")
+            if _etype in _STATE_LIST_KEYS and _eid:
+                _old_e = next((r for r in _rows(old_payload, _etype)
+                               if str(r.get("id")) == _eid), None)
+                _new_e = next((r for r in _rows(new_payload, _etype)
+                               if str(r.get("id")) == _eid), None)
+                if _old_e is not None and _new_e is not None:
+                    _skip = {"mouser", "lastStocktakeAt", "createdAt",
+                             "updatedAt"}
+                    _o = {k: v for k, v in _old_e.items()
+                          if k not in _skip}
+                    _n = {k: v for k, v in _new_e.items()
+                          if k not in _skip}
+                    if _o == _n:
+                        continue
         kept.append(row)
     return kept
 
@@ -16150,7 +16484,10 @@ _INT_COLS = {"id", "interval_hours", "interval_minutes", "latest_size",
 _FLOAT_COLS = {"qty", "qty_needed", "qty_ordered", "qty_received",
                "price", "manual_lead_days", "offset_seconds"}
 _BOOL_COLS = {"is_admin", "can_edit", "perm_stock_io", "perm_warehouse_full",
-              "perm_project_orders", "perm_projects_full", "enabled", "clock_ok"}
+              "perm_project_orders", "perm_projects_full", "enabled", "clock_ok",
+              # v3.8.42: missing here, restore turned it into text
+              # "True"/"False" and corrupted every PO history flag.
+              "closed_short_zero"}
 _TS_COLS = {"created_at", "last_seen", "synced_at", "approved_at",
             "rejected_at", "canceled_at", "completed_at", "ordered_at", "chosen_at",
             "last_auto_at", "next_run_at", "last_at", "updated_at", "last_check_at"}
