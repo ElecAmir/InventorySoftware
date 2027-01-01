@@ -6258,13 +6258,68 @@ def _validate_supplier_choice(db, row, choice, data=None):
 @app.get("/api/vendors/names")
 def vendor_names(db: Session = Depends(get_db),
                  user: AuthUser = Depends(require_session)):
-    """Registered vendor names for the order-popup supplier picker.
+    """Supplier names for the order-popup / review supplier picker.
 
     Names only (no contact details): any signed-in user may suggest a
-    supplier, while the full vendor registry stays admin-only."""
-    rows = (db.query(Vendor.id, Vendor.name)
-            .order_by(Vendor.name.asc()).limit(2000).all())
-    return {"rows": [{"id": vid, "name": name} for vid, name in rows]}
+    supplier, while the full vendor registry stays admin-only.
+
+    v3.8.40: the registry table alone is NOT the whole list. It is only
+    populated when an admin opens the vendors page (explicit sync) or a
+    flow creates a vendor at write time, so on a database whose
+    suppliers live on parts (``source``) and past purchase orders —
+    exactly where every other vendor picker in the app finds them
+    (``vndDatalistHTML`` merges registry + part sources) — this picker
+    showed nobody. The read-only union below mirrors that: registered
+    vendors (with id) plus distinct supplier names from part sources
+    and purchase-order history (id null, ``registered`` false), deduped
+    by the same norm key, ordered by how often each was actually used
+    (purchase orders first, then parts) so browsing shows the real
+    suppliers first. Nothing is written here: a history name picked by
+    the user stays a name suggestion and is registered by the normal
+    purchase flow, exactly like free text that matches history."""
+    by_key = {}
+    for vid, name in (db.query(Vendor.id, Vendor.name)
+                      .order_by(Vendor.name.asc()).limit(2000).all()):
+        nk = _norm_vendor_key(name)
+        if nk and nk not in by_key:
+            by_key[nk] = {"id": vid, "name": name, "registered": True,
+                          "orders": 0, "parts": 0}
+    # Purchase history: distinct supplier names with their order count
+    # (aggregated in SQL — never load the whole PO history).
+    for sup, cnt in (db.query(PurchaseOrder.supplier,
+                              func.count(PurchaseOrder.id))
+                     .filter(PurchaseOrder.supplier != "")
+                     .group_by(PurchaseOrder.supplier).all()):
+        disp = _clean_vendor_display(sup)[:200]
+        nk = _norm_vendor_key(disp)
+        if not disp or not nk:
+            continue
+        row = by_key.get(nk)
+        if row is None:
+            row = by_key[nk] = {"id": None, "name": disp,
+                                "registered": False,
+                                "orders": 0, "parts": 0}
+        row["orders"] += int(cnt or 0)
+    # Part sources: the supplier recorded on each part (same source the
+    # other vendor pickers merge in).
+    _state, data = _load_state_payload(db)
+    for part in data.get("parts", []):
+        if not isinstance(part, dict):
+            continue
+        disp = _clean_vendor_display(part.get("source") or "")[:200]
+        nk = _norm_vendor_key(disp)
+        if not disp or not nk:
+            continue
+        row = by_key.get(nk)
+        if row is None:
+            row = by_key[nk] = {"id": None, "name": disp,
+                                "registered": False,
+                                "orders": 0, "parts": 0}
+        row["parts"] += 1
+    rows = sorted(by_key.values(),
+                  key=lambda r: (-r["orders"], -r["parts"],
+                                 r["name"].lower()))
+    return {"rows": rows[:2000]}
 
 
 @app.get("/api/stock-requests/{rid}/supplier-proposal")

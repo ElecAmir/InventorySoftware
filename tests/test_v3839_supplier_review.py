@@ -201,7 +201,7 @@ def test_vendor_names_names_only_for_any_signed_in_user(env):
     r = c.get("/api/vendors/names", headers=ali_h)
     assert r.status_code == 200, r.text
     rows = [x for x in r.json()["rows"] if x["name"] == VENDOR_A]
-    assert rows and set(rows[0]) == {"id", "name"}
+    assert rows and rows[0]["registered"] is True and rows[0]["id"]
     r = c.get("/api/vendors", headers=ali_h)
     assert r.status_code == 403, r.text
 
@@ -446,12 +446,12 @@ def test_backup_specs_include_supplier_columns():
 def test_frontend_version_placeholder_and_clear():
     ver = json.loads((ROOT / "app" / "version.json").read_text(
         encoding="utf-8"))
-    assert ver["version"] == "3.8.39" and ver["label"] == "3.8.39"
-    assert ver["shell"] == 119
-    assert '<span class="app-ver">3.8.39</span>' in INDEX
+    assert ver["version"] == "3.8.40" and ver["label"] == "3.8.40"
+    assert ver["shell"] == 120
+    assert '<span class="app-ver">3.8.40</span>' in INDEX
     sw = (ROOT / "app" / "frontend" / "service-worker.js").read_text(
         encoding="utf-8")
-    assert "inventory-shell-v119" in sw
+    assert "inventory-shell-v120" in sw
     # item 5: exact placeholder, old one gone everywhere
     assert 'placeholder="جستجو در قطعات انبار..."' in INDEX
     assert "مثلاً ECA یا کد انبار" not in INDEX

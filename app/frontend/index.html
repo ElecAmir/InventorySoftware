@@ -1741,6 +1741,27 @@ body.light .live-sync-pill .ls-x:hover{background:rgba(15,23,42,.08)}
 .pur-kpi-sub{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .myord-row{border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--panel2);display:flex;flex-direction:column;gap:10px;}
 .myord-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;}
+/* v3.8.40 — the new-order popup is wider and its main field row gives
+   the supplier + purchase-link fields the room their labels need:
+   «فروشنده/تامین‌کننده پیشنهادی (اختیاری)» plus its badge must stay
+   on ONE line, otherwise that input drops below its neighbours
+   (measured 22px at 3.8.39). Every cell is a column with a fixed
+   one-line label row, so all inputs share one baseline and height. */
+.myord-modal{width:1080px;max-width:97vw;}
+.myord-grid-main{grid-template-columns:minmax(92px,.55fr) minmax(196px,1.05fr) minmax(330px,1.75fr) minmax(272px,1.5fr);}
+.myord-grid>div{display:flex;flex-direction:column;gap:5px;min-width:0;}
+.myord-grid>div>label{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5;min-height:20px;}
+.myord-grid>div>label .sup-badge{flex:0 0 auto;}
+.myord-grid-main .adv-cat-btn{min-height:43px;}
+@media(max-width:980px){
+  .myord-grid-main{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .myord-grid-main>div:nth-child(3){grid-column:span 2;}
+  .myord-grid-main>div:nth-child(5){grid-column:span 2;}
+}
+@media(max-width:560px){
+  .myord-grid-main{grid-template-columns:minmax(0,1fr);}
+  .myord-grid-main>div{grid-column:span 1!important;}
+}
 .myord-hits{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:300px;overflow:auto;}
 .myord-hit,.myord-chip{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--panel);}
 .myord-warn{border:1px solid var(--amber);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.9;background:var(--panel);}
@@ -1778,6 +1799,10 @@ body.light .live-sync-pill .ls-x:hover{background:rgba(15,23,42,.08)}
    reserve its height below the rows and always open downward; the
    open handler scrolls the body so the whole panel is visible. */
 #myOrdRows:has(.adv-cat-panel:not([hidden])){padding-bottom:376px;}
+/* v3.8.40 — same reserve for the supplier dropdown so it is never
+   clipped by the modal foot when the field sits at the bottom. */
+#myOrdRows:has(.sup-pick-hits:not([hidden])){padding-bottom:252px;}
+#supRevWrap .modal-body:has(.sup-pick-hits:not([hidden])){padding-bottom:252px;}
 .myord-row .adv-cat-panel.up{top:calc(100% + 6px);bottom:auto;}
 .pur-kpi-new{border-style:dashed;}
 /* v3.8.39 — clearable search: the SAME × as the top-of-page search bar
@@ -1798,7 +1823,9 @@ body.light .live-sync-pill .ls-x:hover{background:rgba(15,23,42,.08)}
 .sup-pick-hit:hover{background:var(--panel2);}
 .sup-badge{display:inline-block;font-size:10.5px;font-weight:800;border-radius:20px;padding:1px 8px;border:1px solid var(--border);color:var(--muted);background:var(--panel2);white-space:nowrap;}
 .sup-badge.reg{color:var(--green);border-color:rgba(46,204,113,.5);}
+.sup-badge.hist{color:var(--accent);border-color:rgba(91,140,255,.55);}
 .sup-badge.free{color:var(--amber);border-color:rgba(245,158,11,.55);}
+.sup-pick-empty{padding:8px 9px;font-size:12px;color:var(--muted);line-height:1.8;}
 .suprev-card{border:1px solid var(--accent);border-radius:14px;padding:14px;background:var(--panel2);display:flex;flex-direction:column;gap:10px;}
 .suprev-alt{display:flex;align-items:flex-start;gap:9px;border:1px solid var(--border);border-radius:10px;padding:9px 11px;background:var(--panel);cursor:pointer;}
 .suprev-alt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft);}
@@ -2400,7 +2427,7 @@ tr.pbs-asm-row td{background:color-mix(in srgb,var(--accent) 7%,transparent);}
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.39</span></div>
+  <div class="brand"><span class="logo"><img src="/icons/icon-192-v3.png" alt="" aria-hidden="true"></span> نرم‌افزار مدیریت انبار و پروژه <span class="app-ver">3.8.40</span></div>
   <div class="search-wrap" id="searchWrap"><span class="icon">🔍</span><input id="search" name="inventory-search" placeholder="جستجو در قطعات… (Ctrl+K)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="doSearch(this.value)" onfocus="onSearchFocus()" onblur="syncSearchClearBtn()" onkeydown="searchKeydown(event)"><div class="search-tools"><button type="button" id="searchClearBtn" class="search-tool" title="پاک کردن جستجو" aria-label="پاک کردن جستجو" onmousedown="event.preventDefault()" onclick="clearSearchBar()" hidden><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 2.5L9.5 9.5M9.5 2.5L2.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button></div><div id="searchHist" class="search-pop" hidden></div></div>
   <div class="header-actions">
     <span id="licChip" class="lic-chip" hidden title="وضعیت مجوز" onclick="licChipClick()"></span>
@@ -24048,7 +24075,11 @@ if(!window.__searchClearDelegated){
   document.addEventListener('input',function(e){
     if(e.target&&e.target.closest&&e.target.closest('.search-clear-wrap'))syncSearchClearBtnEl(e.target);
   },true);
-  document.addEventListener('click',function(e){
+  /* mousedown, not click: opening the list reserves scroll room
+     below the rows, which can shift the modal between mousedown and
+     mouseup — a click-based outside check then lands outside the
+     picker and closes the list the user just opened (v3.8.40). */
+  document.addEventListener('mousedown',function(e){
     if(!(e.target&&e.target.closest&&e.target.closest('.sup-pick'))){
       document.querySelectorAll('.sup-pick-hits').forEach(function(h){h.hidden=true;});
     }
@@ -24058,8 +24089,12 @@ var VENDOR_NAMES={rows:null};
 function vendorNamesFetch(force){
   if(VENDOR_NAMES.rows&&!force)return VENDOR_NAMES.rows;
   var r=apiJSON('GET','/api/vendors/names');
-  VENDOR_NAMES.rows=(r.status===200&&r.body&&Array.isArray(r.body.rows))?r.body.rows:[];
-  return VENDOR_NAMES.rows;
+  /* v3.8.40: only a successful answer is cached. The old code cached
+     an empty list forever (a failed/early fetch, or a registry that
+     was still empty), so vendors never appeared for the whole page
+     session; the popup/review also force a fresh fetch on open. */
+  if(r.status===200&&r.body&&Array.isArray(r.body.rows))VENDOR_NAMES.rows=r.body.rows;
+  return VENDOR_NAMES.rows||[];
 }
 function vendorExactMatch(name){
   var nk=(typeof purNormVendorKey==='function')?purNormVendorKey(name):searchNorm(name).replace(/\s+/g,'');
@@ -24067,20 +24102,34 @@ function vendorExactMatch(name){
   return vendorNamesFetch().find(function(v){return purNormVendorKey(v.name)===nk;})||null;
 }
 var SUPPICK={};
+function supBadgeHTML(kind){
+  if(kind==='reg')return '<span class="sup-badge reg">ثبت‌شده در فروشندگان</span>';
+  if(kind==='hist')return '<span class="sup-badge hist">از سابقهٔ خرید</span>';
+  if(kind==='free')return '<span class="sup-badge free">نام آزاد (ثبت‌نشده)</span>';
+  return '';
+}
+function supKindOf(value,vendorId){
+  if(!String(value||'').trim())return '';
+  if(vendorId)return 'reg';
+  var exact=vendorExactMatch(value);
+  if(exact)return exact.registered?'reg':'hist';
+  return 'free';
+}
 function supplierPickHTML(ctx,label,value,vendorId,placeholder){
-  var badge=value?(vendorId?'<span class="sup-badge reg">ثبت‌شده در فروشندگان</span>':'<span class="sup-badge free">نام آزاد (ثبت‌نشده)</span>'):'';
-  return '<label>'+esc(label)+' <span id="sup-badge-'+esc(ctx)+'">'+badge+'</span></label>'
+  var badge=supBadgeHTML(value?(vendorId?'reg':'free'):'');
+  return '<label><span>'+esc(label)+'</span> <span id="sup-badge-'+esc(ctx)+'">'+badge+'</span></label>'
     +'<div class="sup-pick" data-sup-ctx="'+esc(ctx)+'"><div class="search-clear-wrap">'
-    +'<input type="text" id="sup-in-'+esc(ctx)+'" value="'+esc(value||'')+'" maxlength="200" autocomplete="off" placeholder="'+esc(placeholder||'جستجو در فروشندگان یا نوشتن نام…')+'" oninput="supPickInput(\''+esc(jsStr(ctx))+'\',this.value)" onfocus="supPickInput(\''+esc(jsStr(ctx))+'\',this.value,true)">'
+    +'<input type="text" id="sup-in-'+esc(ctx)+'" value="'+esc(value||'')+'" maxlength="200" autocomplete="off" placeholder="'+esc(placeholder||'جستجو در فروشندگان یا نوشتن نام…')+'" oninput="supPickInput(\''+esc(jsStr(ctx))+'\',this.value)" onclick="supPickInput(\''+esc(jsStr(ctx))+'\',this.value,true)" onfocus="supPickInput(\''+esc(jsStr(ctx))+'\',this.value,true)">'
     +searchClearBtnHTML('supPickClear(\''+esc(jsStr(ctx))+'\')',!!value)
     +'</div><div class="sup-pick-hits" id="sup-hits-'+esc(ctx)+'" hidden></div></div>';
 }
 function supplierPickInit(ctx,value,vendorId,onChange){
   SUPPICK[ctx]={value:value||'',vendorId:vendorId||null,onChange:onChange||null};
+  supPickBadge(ctx);
 }
 function supPickBadge(ctx){
   var st=SUPPICK[ctx];var el=document.getElementById('sup-badge-'+ctx);if(!st||!el)return;
-  el.innerHTML=st.value?(st.vendorId?'<span class="sup-badge reg">ثبت‌شده در فروشندگان</span>':'<span class="sup-badge free">نام آزاد (ثبت‌نشده)</span>'):'';
+  el.innerHTML=supBadgeHTML(supKindOf(st.value,st.vendorId));
 }
 function supPickNotify(ctx){
   var st=SUPPICK[ctx];if(st&&st.onChange)st.onChange(st.value,st.vendorId);
@@ -24089,25 +24138,34 @@ function supPickInput(ctx,val,focusOnly){
   var st=SUPPICK[ctx];if(!st){st=SUPPICK[ctx]={value:'',vendorId:null,onChange:null};}
   st.value=String(val||'');
   var exact=st.value.trim()?vendorExactMatch(st.value):null;
-  st.vendorId=exact?exact.id:null;
+  st.vendorId=(exact&&exact.registered)?exact.id:null;
   supPickBadge(ctx);
   var hits=document.getElementById('sup-hits-'+ctx);
   if(hits){
     var q=searchNorm(st.value).trim();
-    var list=vendorNamesFetch().filter(function(v){return !q||searchNorm(v.name).indexOf(q)>=0;}).slice(0,12);
-    if(list.length&&(q||focusOnly)){
+    var all=vendorNamesFetch();
+    /* Browse on focus/click (empty or not) and search while typing,
+       like the other vendor pickers; the server already ordered the
+       list by real purchase/part usage. */
+    var list=all.filter(function(v){return !q||searchNorm(v.name).indexOf(q)>=0||purNormVendorKey(v.name).indexOf(purNormVendorKey(st.value))>=0;}).slice(0,12);
+    if(list.length){
       hits.innerHTML=list.map(function(v){
-        return '<button type="button" class="sup-pick-hit" onmousedown="event.preventDefault()" onclick="supPickSelect(\''+esc(jsStr(ctx))+'\','+v.id+')"><span style="flex:1">'+esc(v.name)+'</span><span class="sup-badge reg">ثبت‌شده</span></button>';
+        var idx=all.indexOf(v);
+        var b=v.registered?'<span class="sup-badge reg">ثبت‌شده</span>':'<span class="sup-badge hist">سابقهٔ خرید</span>';
+        return '<button type="button" class="sup-pick-hit" onmousedown="event.preventDefault()" onclick="supPickSelect(\''+esc(jsStr(ctx))+'\','+idx+')"><span style="flex:1">'+esc(v.name)+'</span>'+b+'</button>';
       }).join('');
+      hits.hidden=false;
+    }else if(focusOnly||q){
+      hits.innerHTML='<div class="sup-pick-empty">'+(all.length?'فروشنده‌ای با این نام پیدا نشد — همین نام به‌صورت نام آزاد ثبت می‌شود.':'هنوز فروشنده‌ای در سابقهٔ خرید یا فهرست فروشندگان نیست — نام را دستی بنویسید.')+'</div>';
       hits.hidden=false;
     }else hits.hidden=true;
   }
   if(!focusOnly)supPickNotify(ctx);
 }
-function supPickSelect(ctx,vendorId){
+function supPickSelect(ctx,idx){
   var st=SUPPICK[ctx];if(!st)return;
-  var v=vendorNamesFetch().find(function(x){return x.id===vendorId;});if(!v)return;
-  st.value=v.name;st.vendorId=v.id;
+  var v=vendorNamesFetch()[idx];if(!v)return;
+  st.value=v.name;st.vendorId=v.registered?v.id:null;
   var inp=document.getElementById('sup-in-'+ctx);
   if(inp){inp.value=v.name;syncSearchClearBtnEl(inp);inp.focus({preventScroll:true});}
   var hits=document.getElementById('sup-hits-'+ctx);if(hits)hits.hidden=true;
@@ -24169,7 +24227,7 @@ function supRevOptionHTML(opt,idx,isProposal){
 function openSupplierReview(rid,onDone){
   if(!(API_AUTH&&API_AUTH.isAdmin)){toast('فقط ادمین می‌تواند فروشنده را بازبینی و تایید کند','err');return;}
   if(!ui.editMode||!editToken){toast('برای اضافه به لیست خرید باید در حالت ویرایش باشید','warn');return;}
-  vendorNamesFetch();
+  vendorNamesFetch(true);
   var r=apiJSON('GET','/api/stock-requests/'+rid+'/supplier-proposal');
   if(r.status!==200||!r.body){toast('دریافت پیشنهاد فروشنده ممکن نشد: '+((r.body&&r.body.detail)||('خطا '+r.status)),'err');return;}
   SUPREV={rid:rid,proposal:r.body.proposal,alternatives:r.body.alternatives||[],row:r.body.row,onDone:onDone||null,opId:_opId(),busy:false};
@@ -24333,10 +24391,10 @@ function myOrdTouch(){_MODAL.dirty=true;MYORD.opId='';MYORD.stockAckSig='';var b
 function openMyOrderPopup(){
   if(!API_AUTH||API_AUTH.isAdmin){toast('سفارش جدید فقط برای کاربران سامانه است','err');return;}
   if(permStockIO()){toast('ثبت سفارش جدید فقط برای کاربرانی است که دسترسی ورود و خروجی قطعه ندارند','warn');return;}
-  MYORD.rows=[myOrdNewRow('existing')];MYORD.busy=false;MYORD.opId='';MYORD.previewUid='';MYORD.stockAckSig='';vendorNamesFetch();
+  MYORD.rows=[myOrdNewRow('existing')];MYORD.busy=false;MYORD.opId='';MYORD.previewUid='';MYORD.stockAckSig='';vendorNamesFetch(true);
   var root=document.getElementById('modal-root');
   _MODAL.dirty=false;
-  root.innerHTML='<div class="overlay" onclick="if(event.target===this)modalOutsideClick()"><div class="modal modal-wide" style="width:860px;max-width:97vw">'
+  root.innerHTML='<div class="overlay" onclick="if(event.target===this)modalOutsideClick()"><div class="modal modal-wide myord-modal">'
     +'<div class="modal-head">➕ سفارش جدید</div>'
     +'<div class="modal-body" style="gap:12px">'
     +'<div class="muted" style="font-size:12.5px;line-height:1.9">اقلام موجود در انبار یا ثبت\u200cنشده را در یک سفارش ثبت کنید. اول در انبار جستجو کنید؛ اگر قطعه در انبار نیست، «در انبار نیست» را انتخاب کنید. سفارش پس از تایید سرپرست (در صورت وجود) به کارتابل انباردار می\u200cرود.</div>'
@@ -24480,7 +24538,7 @@ function myOrdRenderRows(){
         +'</div>'
         +'<div id="myOrdSimilar-'+esc(r.uid)+'"></div>';
     }
-    h+='<div class="myord-grid">'
+    h+='<div class="myord-grid myord-grid-main">'
       +'<div><label>تعداد <span class="req">*</span></label><input type="text" inputmode="decimal" value="'+esc(r.qty)+'" oninput="myOrdField(\''+esc(jsStr(r.uid))+'\',\'qty\',this.value)"></div>'
       +'<div>'+myOrdProjectFieldHTML(r)+'</div>'
       +'<div>'+supplierPickHTML('myord-'+r.uid,'فروشنده/تامین‌کننده پیشنهادی (اختیاری)',r.supplier,r.vendorId)+'</div>'

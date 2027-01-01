@@ -33,11 +33,11 @@ def function(name):
 
 def test_version_agreement():
     ver = json.loads((ROOT / "app" / "version.json").read_text(encoding="utf-8"))
-    assert ver["version"] == "3.8.39" and ver["label"] == "3.8.39"  # bumped by v3.8.39
-    assert ver["shell"] == 119  # bumped by v3.8.39
-    assert '<span class="app-ver">3.8.39</span>' in INDEX
+    assert ver["version"] == "3.8.40" and ver["label"] == "3.8.40"  # bumped by v3.8.39
+    assert ver["shell"] == 120  # bumped by v3.8.39
+    assert '<span class="app-ver">3.8.40</span>' in INDEX
     sw = (ROOT / "app" / "frontend" / "service-worker.js").read_text(encoding="utf-8")
-    assert "inventory-shell-v119" in sw
+    assert "inventory-shell-v120" in sw
 
 
 def test_order_target_project_is_the_shared_tree_picker():
