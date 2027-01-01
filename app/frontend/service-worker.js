@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inventory-shell-v122';
+const CACHE_NAME = 'inventory-shell-v123';
 const APP_SHELL = ['/', '/index.html', '/xlsx.full.min.js', '/html2canvas.min.js', '/manifest.webmanifest', '/icons/icon-192-v3.png', '/icons/icon-512-v3.png', '/fonts/Vazirmatn-Thin.woff2', '/fonts/Vazirmatn-ExtraLight.woff2', '/fonts/Vazirmatn-Light.woff2', '/fonts/Vazirmatn-Regular.woff2', '/fonts/Vazirmatn-Medium.woff2', '/fonts/Vazirmatn-SemiBold.woff2', '/fonts/Vazirmatn-Bold.woff2', '/fonts/Vazirmatn-ExtraBold.woff2', '/fonts/Vazirmatn-Black.woff2'];
 
 self.addEventListener('install', event => {
