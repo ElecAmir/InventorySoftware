@@ -446,12 +446,12 @@ def test_backup_specs_include_supplier_columns():
 def test_frontend_version_placeholder_and_clear():
     ver = json.loads((ROOT / "app" / "version.json").read_text(
         encoding="utf-8"))
-    assert ver["version"] == "3.8.40" and ver["label"] == "3.8.40"
-    assert ver["shell"] == 120
-    assert '<span class="app-ver">3.8.40</span>' in INDEX
+    assert ver["version"] == "3.8.41" and ver["label"] == "3.8.41"
+    assert ver["shell"] == 121
+    assert '<span class="app-ver">3.8.41</span>' in INDEX
     sw = (ROOT / "app" / "frontend" / "service-worker.js").read_text(
         encoding="utf-8")
-    assert "inventory-shell-v120" in sw
+    assert "inventory-shell-v121" in sw
     # item 5: exact placeholder, old one gone everywhere
     assert 'placeholder="جستجو در قطعات انبار..."' in INDEX
     assert "مثلاً ECA یا کد انبار" not in INDEX
