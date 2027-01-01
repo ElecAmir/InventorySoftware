@@ -1549,6 +1549,14 @@ def migrate_database():
         # sorts the whole audit table.
         connection.exec_driver_sql(
             "CREATE INDEX IF NOT EXISTS ix_history_ts_id ON history(timestamp, id)")
+        # v3.8.41: supplier picker aggregates stock-in event suppliers;
+        # keep that read indexed as warehouse_logs grows for 15+ years.
+        try:
+            connection.exec_driver_sql(
+                "CREATE INDEX IF NOT EXISTS ix_warehouse_logs_action_source "
+                "ON warehouse_logs(action, source)")
+        except Exception:
+            pass
         # v3.8.20: edit capability is per user/tab — the old unique
         # index on locks(resource) (one holder worldwide) must go.
         connection.exec_driver_sql("DROP INDEX IF EXISTS uq_locks_resource")
@@ -6119,21 +6127,31 @@ def _part_supplier_history(db, part_id, data=None):
     for po in pos:
         if getattr(po, "closed_short_zero", False):
             continue
-        if not (str(po.supplier or "").strip()
+        # v3.8.41: the supplier text can be empty while the choice is
+        # recorded in chosen_supplier / suggested_supplier / vendor_id
+        # (admin review stamps those); history must not skip such POs.
+        po_supplier = (str(po.supplier or "").strip()
+                       or str(getattr(po, "chosen_supplier", "")
+                              or "").strip()
+                       or str(getattr(po, "suggested_supplier", "")
+                              or "").strip())
+        if not (po_supplier or po.vendor_id
                 or str(po.link or "").strip()):
             continue
         date = (po.order_date or ""
                 or (po.ordered_at.isoformat() if po.ordered_at else "")
                 or (po.created_at.isoformat() if po.created_at else ""))
         options.append(_history_option(
-            db, po.supplier, po.vendor_id, po.link, date,
+            db, po_supplier, po.vendor_id, po.link, date,
             price=po.price, order_code=po.order_code,
             qty=po.qty_ordered, status=po.status, kind="po",
             ref_id=po.id))
     try:
+        # v3.8.41: part history shows 'add' (creation) events beside
+        # stock-ins; a supplier recorded only there is real history.
         logs = (db.query(WarehouseLog)
                 .filter(WarehouseLog.part_id == str(part_id),
-                        WarehouseLog.action == "in")
+                        WarehouseLog.action.in_(("in", "add")))
                 .order_by(WarehouseLog.ts.desc(), WarehouseLog.id.desc())
                 .limit(200).all())
     except Exception:
@@ -6145,7 +6163,8 @@ def _part_supplier_history(db, part_id, data=None):
             payload = {}
         if not isinstance(payload, dict):
             payload = {}
-        supplier = payload.get("supplier") or payload.get("source") or ""
+        supplier = (payload.get("supplier") or payload.get("source")
+                    or getattr(log, "source", "") or "")
         link = payload.get("purchaseLink") or ""
         if not (str(supplier).strip() or str(link).strip()):
             continue
@@ -6300,6 +6319,51 @@ def vendor_names(db: Session = Depends(get_db),
                                 "registered": False,
                                 "orders": 0, "parts": 0}
         row["orders"] += int(cnt or 0)
+    # v3.8.41: purchase history also lives in warehouse events. Part
+    # history (تاریخچه‌ی قطعه) merges PO rows with stock-in/creation
+    # events, so a DigiKey purchase recorded only as a ورود موجودی
+    # event (part.source later cleared/changed, no PO, no registry
+    # row) showed in history but brought NO vendor in this picker.
+    # Union those event suppliers too, aggregated in SQL: the indexed
+    # source column, plus payload.supplier for receive events written
+    # before the column carried it. PO chosen/suggested supplier text
+    # counts the same way when supplier itself is empty.
+    def _add_history_name(sup, cnt):
+        disp = _clean_vendor_display(sup)[:200]
+        nk = _norm_vendor_key(disp)
+        if not disp or not nk:
+            return
+        row = by_key.get(nk)
+        if row is None:
+            row = by_key[nk] = {"id": None, "name": disp,
+                                "registered": False,
+                                "orders": 0, "parts": 0}
+        row["orders"] += int(cnt or 0)
+    for _col in (PurchaseOrder.chosen_supplier,
+                 PurchaseOrder.suggested_supplier):
+        for sup, cnt in (db.query(_col, func.count(PurchaseOrder.id))
+                         .filter(_col != "",
+                                 PurchaseOrder.supplier == "")
+                         .group_by(_col).all()):
+            _add_history_name(sup, cnt)
+    for sup, cnt in (db.query(WarehouseLog.source,
+                              func.count(WarehouseLog.id))
+                     .filter(WarehouseLog.action.in_(("in", "add")),
+                             WarehouseLog.source != "")
+                     .group_by(WarehouseLog.source).all()):
+        _add_history_name(sup, cnt)
+    try:
+        _payload_supplier = func.json_extract(
+            WarehouseLog.payload, "$.supplier")
+        for sup, cnt in (db.query(_payload_supplier,
+                                  func.count(WarehouseLog.id))
+                         .filter(WarehouseLog.action.in_(("in", "add")),
+                                 WarehouseLog.source == "",
+                                 _payload_supplier != "")
+                         .group_by(_payload_supplier).all()):
+            _add_history_name(sup, cnt)
+    except Exception:
+        pass
     # Part sources: the supplier recorded on each part (same source the
     # other vendor pickers merge in).
     _state, data = _load_state_payload(db)
@@ -10703,7 +10767,9 @@ def _warehouse_log_columns(row: dict) -> dict:
         "part_name": str(row.get("partName") or ""),
         "qty": qty_val,
         "user": str(row.get("user") or ""),
-        "source": str(row.get("source") or ""),
+        # v3.8.41: receive events carry the supplier under "supplier"
+        # with source empty; the indexed column must carry it too.
+        "source": str(row.get("source") or row.get("supplier") or ""),
         "project": str(row.get("project") or ""),
         "details": str(row.get("details") or ""),
         "note": str(row.get("note") or ""),
